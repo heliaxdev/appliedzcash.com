@@ -8,8 +8,6 @@
 //! The functions use plain data, so the app side and the simulated device share them. The tests
 //! check the hash against the ZIP 244 test vectors in `txid_vectors.rs`.
 
-#![allow(dead_code)]
-
 use crate::txid::{branch_personal, hash, hasher};
 
 /// The header of each version 5 transaction: version 5 with the overwintered bit.

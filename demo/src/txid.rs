@@ -564,6 +564,11 @@ pub(crate) mod tests {
         V5Parts { header: p.header.try_into().unwrap(), inputs, outputs, sapling: t.sapling, orchard: t.orchard }
     }
 
+    /// The txid of a v5 transaction in hex, in the order of block explorers.
+    pub(crate) fn explorer_txid(tx_hex: &str) -> String {
+        digests(tx_hex).unwrap().explorer_txid
+    }
+
     fn value(d: &TxDigests, name: &str) -> String {
         let i = d.names.iter().position(|n| n == name).expect("a digest name");
         d.values[i].clone()
