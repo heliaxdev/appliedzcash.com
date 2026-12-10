@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hardware signing: a Trezor signs a transparent PCZT | Applied Zcash</title>
+    <meta name="description" content="An app makes a request from a transparent PCZT. A simulated Trezor signs the request. The app verifies each signature against its own PCZT. Experimental." />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href="https://appliedzcash.com/patterns/hardware-signing/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Applied Zcash" />
+    <meta property="og:title" content="Hardware signing: a Trezor signs a transparent PCZT" />
+    <meta property="og:description" content="An app makes a request from a transparent PCZT. A simulated Trezor signs the request. The app verifies each signature against its own PCZT. Experimental." />
+    <meta property="og:url" content="https://appliedzcash.com/patterns/hardware-signing/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="https://appliedzcash.com/images/og/patterns.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Hardware signing: a Trezor signs a transparent PCZT. Applied Zcash." />
+    <meta name="twitter:image:alt" content="Hardware signing: a Trezor signs a transparent PCZT. Applied Zcash." />
+    <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1011" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="../../images/mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../../images/apple-touch-icon.png" />
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Hardware signing", "description": "An app makes a request from a transparent PCZT. A simulated Trezor signs the request. The app verifies each signature against its own PCZT. Experimental.", "url": "https://appliedzcash.com/patterns/hardware-signing/", "inLanguage": "en", "about": {"@type": "Thing", "name": "Zcash", "sameAs": "https://en.wikipedia.org/wiki/Zcash"}, "isPartOf": {"@type": "WebSite", "name": "Applied Zcash", "url": "https://appliedzcash.com/"}, "image": "https://appliedzcash.com/images/og/patterns.png", "author": {"@type": "Organization", "name": "Applied Zcash", "url": "https://appliedzcash.com/"}, "publisher": {"@type": "Organization", "name": "Applied Zcash", "url": "https://appliedzcash.com/", "logo": "https://appliedzcash.com/images/apple-touch-icon.png", "sameAs": ["https://github.com/appliedzcash"]}, "license": "https://creativecommons.org/publicdomain/zero/1.0/"}</script>
+    <link rel="preload" href="../../fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../../styles/main.css" />
+    <script type="module" src="../../scripts/site.js"></script>
+    <script type="module" src="../../scripts/hardware-signing.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Go to the content</a>
+    <header>
+      <a class="site-name" href="../../"><svg class="mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.75" /><circle cx="15.25" cy="15.25" r="2.75" /></svg>Applied Zcash</a>
+      <nav><a href="../../basics/">Basics</a> <a href="../../patterns/">Patterns</a> <a href="../../wishlist/">Wishlist</a> <a href="https://github.com/appliedzcash/appliedzcash.com">GitHub</a></nav>
+    </header>
+    <main id="main">
+      <p class="kicker">Pattern · Experimental</p>
+      <h1>Hardware signing</h1>
+      <p class="lede">
+        An app makes a transaction, and a hardware wallet signs it. Each side checks the other side. The demo
+        shows the two checks with a simulated Trezor.
+      </p>
+      <div class="notice warning">
+        <p class="notice-title">Warning</p>
+        <p>
+          This page is provisional. It has the demo only. The demo is for the pattern
+          <a href="https://zips.z.cash/zip-0374">offline signing with a PCZT</a>, which has no page yet.
+        </p>
+        <p>The Experimental tag stays until the demo is a part of the page for that pattern.</p>
+      </div>
+
+      <section id="hardware-signing-demo">
+        <h2 id="demo">Demo</h2>
+        <p>
+          The app has a partially created Zcash transaction (PCZT, <a href="https://zips.z.cash/zip-0374">ZIP 374</a>)
+          with transparent inputs only. A Trezor has transparent keys only, and it reads its own format. Thus, the app
+          makes a request in that format: the parameters of <code>signTransaction</code> in Trezor Connect.
+        </p>
+        <p>The demo has three steps:</p>
+        <ol>
+          <li>The app makes the request from the PCZT. It refuses a PCZT that a Trezor cannot sign.</li>
+          <li>
+            The device receives the request only. It does not receive the PCZT. It shows each payment and the fee.
+            After the user confirms, it signs each input.
+          </li>
+          <li>
+            The app calculates the signature hash of each input from its PCZT
+            (<a href="https://zips.z.cash/zip-0244">ZIP 244</a>). It verifies each signature against that hash. Then
+            it makes the transaction.
+          </li>
+        </ol>
+        <p>
+          The user checks the payment on the screen of the device. The app checks the signatures against its own
+          PCZT. Thus, a changed request has no result: the user sees the change, or the app refuses the signatures.
+        </p>
+        <p>
+          To see the second check, select "Change the request on the way to the device". The demo then puts a
+          different address in the request. The device shows that address. If the user confirms, the device signs
+          a different transaction, and the app refuses the signature.
+        </p>
+        <div class="notice">
+          <p class="notice-title">Note</p>
+          <p>
+            The device is a simulation in the browser. Its seed is public: the BIP 39 phrase of 12 times the word
+            "all". Do not send funds to its addresses. A real Trezor needs Trezor Connect, and this site does not
+            load it. The screen is simpler than the screen of a real device.
+          </p>
+          <p>The demo sends no transaction. The coin of the sample PCZT is not on the chain.</p>
+          <p>
+            The simulated device signs for Testnet only, and for the keys of its own seed. The request step also
+            accepts a Mainnet PCZT, but the device refuses its request. For a PCZT with the keys of a different
+            seed, the app refuses the signatures.
+          </p>
+        </div>
+
+        <div class="demo" id="hardware-demo">
+          <div class="demo-head">
+            <span class="demo-label">Demo</span>
+            <p class="status" id="demo-status" role="status" data-state="loading">Wait</p>
+          </div>
+          <label for="pczt-input">PCZT, hex</label>
+          <textarea id="pczt-input" rows="5" spellcheck="false" disabled></textarea>
+          <div class="actions">
+            <button type="button" id="sample-button" class="secondary" disabled>Use the sample PCZT</button>
+          </div>
+
+          <h3 id="step-request">1. The app makes the request</h3>
+          <dl class="values" id="request-values"></dl>
+          <fieldset class="signers">
+            <legend>Between the app and the device</legend>
+            <label><input type="checkbox" id="change-input" disabled /> Change the request on the way to the device</label>
+          </fieldset>
+          <label for="request-params">Request that the device receives</label>
+          <textarea id="request-params" rows="8" spellcheck="false" readonly></textarea>
+
+          <h3 id="step-device">2. The simulated device shows the request</h3>
+          <dl class="values" id="device-values"></dl>
+          <div class="actions">
+            <button type="button" id="confirm-button" disabled>Confirm</button>
+            <button type="button" id="cancel-button" class="secondary" disabled>Cancel</button>
+          </div>
+          <p class="result" id="device-result" aria-live="polite"></p>
+
+          <h3 id="step-check">3. The app verifies the signatures</h3>
+          <p class="result" id="finish-result" aria-live="polite"></p>
+          <dl class="values" id="finish-values"></dl>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <p>
+        Applied Zcash is a community site. Anyone can propose a pattern. The
+        <a href="https://github.com/appliedzcash/appliedzcash.com">source</a> is on GitHub.
+      </p>
+      <p class="licenses">
+        Text: <a href="https://github.com/appliedzcash/appliedzcash.com/blob/main/LICENSE-CC0">CC0 1.0</a>. Code: <a href="https://github.com/appliedzcash/appliedzcash.com/blob/main/LICENSE">0BSD</a>. The demos include
+        crates under their own licenses: <a href="../../wasm/notices.html">notices</a>.
+      </p>
+    </footer>
+  </body>
+</html>
