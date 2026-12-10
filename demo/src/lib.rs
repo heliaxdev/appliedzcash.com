@@ -11,6 +11,7 @@ mod orders;
 mod pairing;
 mod payment_link;
 mod scan;
+mod sighash;
 mod threshold;
 mod tx_notes;
 mod txid;

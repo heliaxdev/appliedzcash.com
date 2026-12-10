@@ -1,5 +1,6 @@
 //! The ZIP 244 test vectors of version 5 transactions: the transaction, its txid and its
 //! authorizing data digest, as hex. The txid and the digest are in the byte order of the digest.
+//! A second table has the data for the signature hash of one transparent input (SIGHASH_ALL).
 //!
 //! Source: zcash/zcash-test-vectors, test-vectors/json/zip_0244.json at commit 113b3914c7
 //! (https://github.com/zcash/zcash-test-vectors). License: MIT OR Apache-2.0.
@@ -55,4 +56,18 @@ pub(crate) const VECTORS: [(&str, &str, &str); 10] = [
         "13303f008095bf1624be62abb900b6973d7daffd413aa0e3a7d684e769e4ca45",
         "fd624fb8c6a85a233b0b7d070f4f8d0475bcff6b67e5baa5d2b71866324f8e76",
     ),
+];
+
+/// The signature hash data of each vector that has a transparent input to sign: the index of
+/// the vector in `VECTORS`, the value of each coin (`amounts`), the script of each coin as hex
+/// without its length (`script_pubkeys`), the index of the input to sign (`transparent_input`)
+/// and the signature hash (`sighash_all`).
+#[cfg(test)]
+pub(crate) const SIGHASH_VECTORS: [(usize, &[u64], &[&str], usize, &str); 6] = [
+    (0, &[1800841178198868], &["650051"], 0, "2d4ebf4d424238ad0bc2469970347eaf767ff906958e35107fd22c1dc536e459"),
+    (3, &[1583482237960570], &["525351636a53acac63"], 0, "b8af5244a13abc13a73999926a5070328cfc3b6be20a3c85373e68300da27918"),
+    (4, &[754044915413924, 637640651332574], &["ac6a53656aac", "536aac6a00006a63"], 0, "92dc54223e4fd679b98c146f10d3a56fd81ab5dc843cb110af9857649eb518d5"),
+    (5, &[640769667462895, 1001666677832046], &["656a52", "656a515151"], 0, "96b5062d89928f4d8ec30cd8248c0b32823743376002c561cafaf620aeaff5c5"),
+    (6, &[741599467359839, 1790607082653742], &["5365ac", "005252ac6363525163"], 1, "941cbae22ac25e72df6a92ea3949137c9fb5a7b8c44a29f26c75860f3523b6a8"),
+    (7, &[1286021364285659, 1442199005815061, 1925025507443299], &["00655153530053ac", "6aac516553", ""], 2, "76bda2a801e429ecd10692d64e3e189031d3a8f0114f5547ac9020e62543b896"),
 ];
