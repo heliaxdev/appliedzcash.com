@@ -3,6 +3,7 @@
 
 mod bound_notes;
 mod customer_addresses;
+mod hardware_signing;
 mod inspect;
 mod memo;
 mod offline_signing;
@@ -20,6 +21,7 @@ mod memo_stones;
 
 pub use bound_notes::{genesis_rho, stamp, Stamp};
 pub use customer_addresses::{customer_addresses, find_customer, CustomerAddresses};
+pub use hardware_signing::{trezor_request, TrezorRequest};
 pub use inspect::{inspect, Inspection};
 pub use memo::{memo_hex, memo_text, MemoView};
 pub use offline_signing::{read_pczt, PcztReading};
