@@ -62,11 +62,11 @@ const MEMO_END: usize = 564;
 
 const ENDS_EARLY: &str = "The transaction is too short: a field is not complete.";
 
-fn hasher(personal: &[u8; 16]) -> State {
+pub(crate) fn hasher(personal: &[u8; 16]) -> State {
     Params::new().hash_length(32).personal(personal).to_state()
 }
 
-fn hash(personal: &[u8; 16], parts: &[&[u8]]) -> [u8; 32] {
+pub(crate) fn hash(personal: &[u8; 16], parts: &[&[u8]]) -> [u8; 32] {
     let mut state = hasher(personal);
     for part in parts {
         state.update(part);
@@ -77,7 +77,7 @@ fn hash(personal: &[u8; 16], parts: &[&[u8]]) -> [u8; 32] {
 }
 
 /// A personalization of 12 bytes, followed by the consensus branch ID (4 bytes, little-endian).
-fn branch_personal(prefix: &[u8; 12], branch_id: &[u8]) -> [u8; 16] {
+pub(crate) fn branch_personal(prefix: &[u8; 12], branch_id: &[u8]) -> [u8; 16] {
     let mut personal = [0; 16];
     personal[..12].copy_from_slice(prefix);
     personal[12..].copy_from_slice(branch_id);
@@ -534,6 +534,35 @@ fn digests(tx_hex: &str) -> Result<TxDigests, String> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// The parts of a v5 transaction that the signature hash of a transparent input uses: the
+    /// header, each input (txid, index, sequence), each output (value, script) and the digests
+    /// of the shielded bundles.
+    pub(crate) struct V5Parts {
+        pub(crate) header: [u8; 20],
+        pub(crate) inputs: Vec<([u8; 32], u32, u32)>,
+        pub(crate) outputs: Vec<(u64, Vec<u8>)>,
+        pub(crate) sapling: [u8; 32],
+        pub(crate) orchard: [u8; 32],
+    }
+
+    pub(crate) fn v5_parts(bytes: &[u8]) -> V5Parts {
+        let p = parse(bytes).unwrap();
+        assert!(!p.is_v6);
+        let t = trees(&p);
+        let u32_le = |bytes: &[u8]| u32::from_le_bytes(bytes.try_into().unwrap());
+        let inputs = p.outpoints.iter().zip(&p.sequences).map(|(o, s)| (o[..32].try_into().unwrap(), u32_le(&o[32..]), u32_le(s))).collect();
+        let outputs = p
+            .outputs
+            .iter()
+            .map(|output| {
+                let mut r = Reader { bytes: output, at: 8 };
+                let len = r.count(1).unwrap();
+                (u64::from_le_bytes(output[..8].try_into().unwrap()), r.take(len).unwrap().to_vec())
+            })
+            .collect();
+        V5Parts { header: p.header.try_into().unwrap(), inputs, outputs, sapling: t.sapling, orchard: t.orchard }
+    }
 
     fn value(d: &TxDigests, name: &str) -> String {
         let i = d.names.iter().position(|n| n == name).expect("a digest name");
