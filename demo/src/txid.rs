@@ -531,6 +531,11 @@ fn digests(tx_hex: &str) -> Result<TxDigests, String> {
     })
 }
 
+/// The txid of the v5 transaction in `tx_hex`, as hex, in the byte order of block explorers.
+pub(crate) fn explorer_txid(tx_hex: &str) -> Result<String, String> {
+    Ok(digests(tx_hex)?.explorer_txid)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -562,11 +567,6 @@ pub(crate) mod tests {
             })
             .collect();
         V5Parts { header: p.header.try_into().unwrap(), inputs, outputs, sapling: t.sapling, orchard: t.orchard }
-    }
-
-    /// The txid of a v5 transaction in hex, in the order of block explorers.
-    pub(crate) fn explorer_txid(tx_hex: &str) -> String {
-        digests(tx_hex).unwrap().explorer_txid
     }
 
     fn value(d: &TxDigests, name: &str) -> String {

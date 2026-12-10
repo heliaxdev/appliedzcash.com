@@ -419,6 +419,16 @@ pub(crate) mod tests {
         seed
     }
 
+    /// The compressed public key of the device at a path.
+    pub(crate) fn public_key_at(path: &str) -> [u8; 33] {
+        public_key(&key_at(&parse_path("a test", path).unwrap().indexes()).unwrap())
+    }
+
+    /// The result of the device for a request: the signatures and the transaction, or the error.
+    pub(crate) fn sign_request(params: &str) -> Result<(Vec<String>, String), String> {
+        sign(params).map(|result| (result.signatures, result.serialized_tx))
+    }
+
     #[test]
     fn the_master_key_is_the_key_of_the_phrase() {
         let mut mac = HmacSha512::new_from_slice(b"Bitcoin seed").unwrap();
@@ -480,8 +490,8 @@ pub(crate) mod tests {
             ["304402201fc2effdaa338d4fd42a018debed2c8a170c57c7763faabf9596ea408961cc5b02200dd35764d2797723c73f2984c5ea49522d4558ca3c5143e95235f522f65c84b5"]
         );
         // The txid of the firmware test, in the order of block explorers.
-        let digests = crate::txid::tests::explorer_txid(&result.serialized_tx);
-        assert_eq!(digests, "c5309bd6a18f6bf374918b1c96e872af02e80d678c53d37547de03048ace79bf");
+        let txid = crate::txid::explorer_txid(&result.serialized_tx).unwrap();
+        assert_eq!(txid, "c5309bd6a18f6bf374918b1c96e872af02e80d678c53d37547de03048ace79bf");
     }
 
     fn rows(params: &str) -> Vec<(String, String)> {

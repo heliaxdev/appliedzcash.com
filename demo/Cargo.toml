@@ -42,7 +42,7 @@ zip321 = "0.10"
 [dev-dependencies]
 bech32 = "0.11"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
-pczt = { version = "=0.10.0", default-features = false, features = ["orchard", "transparent", "zcp-builder"] }
+pczt = { version = "=0.10.0", default-features = false, features = ["io-finalizer", "orchard", "signer", "spend-finalizer", "transparent", "tx-extractor", "zcp-builder"] }
 rand_core_010 = { package = "rand_core", version = "0.10", default-features = false }
 secp256k1 = "0.33"
 zcash_primitives = { version = "0.31", default-features = false }
