@@ -129,22 +129,7 @@ pub fn read_pczt(bytes: &[u8]) -> Result<PcztReading, JsError> {
 }
 
 fn read(bytes: &[u8]) -> Result<PcztReading, String> {
-    if bytes.len() > MAX_PCZT_BYTES {
-        return Err("The PCZT bytes are too large. The demo reads up to 1 MiB.".into());
-    }
-    if bytes.is_empty() {
-        return Err("The PCZT bytes are empty. Give the bytes of a PCZT.".into());
-    }
-    let pczt = pczt::parse(bytes).map_err(|error| match error {
-        pczt::ParseError::TooShort => "The PCZT bytes are too short.".to_string(),
-        pczt::ParseError::NotPczt => "The PCZT header is incorrect.".to_string(),
-        pczt::ParseError::UnknownVersion(version) => {
-            format!("This PCZT has encoding version {version}. The demo reads encoding versions 1 and 2.")
-        }
-        pczt::ParseError::Invalid(_) | pczt::ParseError::MissingRequiredField(_) => {
-            "The PCZT bytes are incomplete or invalid.".to_string()
-        }
-    })?;
+    let pczt = parse(bytes)?;
     // The parse accepted the header, so bytes 4 to 8 hold the version.
     let encoding_version = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
     let global = pczt.global();
@@ -168,6 +153,27 @@ fn read(bytes: &[u8]) -> Result<PcztReading, String> {
     let Rows { names, states, values, sets, clears, reads, sections, notes } = rows;
     let zip_374_commit = ZIP_374_COMMIT.to_string();
     Ok(PcztReading { encoding_version, zip_374_commit, names, states, values, sets, clears, reads, sections, notes })
+}
+
+/// Parses the PCZT bytes in `bytes`, with the size limit and the error text of the demo. The
+/// other offline-signing demos use the same function.
+pub(crate) fn parse(bytes: &[u8]) -> Result<pczt::Pczt, String> {
+    if bytes.len() > MAX_PCZT_BYTES {
+        return Err("The PCZT bytes are too large. The demo reads up to 1 MiB.".into());
+    }
+    if bytes.is_empty() {
+        return Err("The PCZT bytes are empty. Give the bytes of a PCZT.".into());
+    }
+    pczt::parse(bytes).map_err(|error| match error {
+        pczt::ParseError::TooShort => "The PCZT bytes are too short.".to_string(),
+        pczt::ParseError::NotPczt => "The PCZT header is incorrect.".to_string(),
+        pczt::ParseError::UnknownVersion(version) => {
+            format!("This PCZT has encoding version {version}. The demo reads encoding versions 1 and 2.")
+        }
+        pczt::ParseError::Invalid(_) | pczt::ParseError::MissingRequiredField(_) => {
+            "The PCZT bytes are incomplete or invalid.".to_string()
+        }
+    })
 }
 
 #[derive(Default)]
@@ -303,7 +309,7 @@ fn role_field(name: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use pczt::roles::{creator::Creator, updater::Updater};
     use zcash_protocol::consensus::BranchId;
@@ -455,7 +461,7 @@ mod tests {
 
     /// A PCZT with one Orchard or Ironwood output to an address of a fixed key. The builder pads
     /// the bundle with a dummy spend, so the bundle has spend and output fields.
-    fn shielded_bytes(ironwood: bool) -> Vec<u8> {
+    pub(crate) fn shielded_bytes(ironwood: bool) -> Vec<u8> {
         use orchard::builder::{Builder, BundleType};
         use orchard::bundle::{BundleVersion, Flags};
         use orchard::keys::{FullViewingKey, Scope, SpendingKey};
