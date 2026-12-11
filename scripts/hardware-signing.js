@@ -34,23 +34,33 @@ const CONNECT_CONTACT = "";
 // The Testnet account of the device. The sample PCZT has the keys of this account.
 const ACCOUNT_PATH = "m/44'/1'/0'";
 
-let connect = null;
-async function loadConnect() {
-  if (connect) return connect;
+let connect = null; // Trezor Connect after a correct start
+let connectScript = null; // the load of the script, one time only
+function loadConnect() {
+  if (connect) return Promise.resolve(connect);
   if (!CONNECT_CONTACT) {
-    throw new Error("The demo has no contact address for Trezor Connect. Thus, it cannot use a real device.");
+    return Promise.reject(new Error("The demo has no contact address for Trezor Connect. Thus, it cannot use a real device."));
   }
-  await new Promise((resolve, reject) => {
+  // A second call after an error must not add the script again.
+  connectScript ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = CONNECT_URL;
     script.onload = resolve;
-    script.onerror = () => reject(new Error("The browser cannot load Trezor Connect."));
+    script.onerror = () => {
+      script.remove();
+      connectScript = null;
+      reject(new Error("The browser cannot load Trezor Connect."));
+    };
     document.head.append(script);
   });
-  const library = window.TrezorConnect;
-  await library.init({ lazyLoad: true, manifest: { email: CONNECT_CONTACT, appUrl: location.origin, appName: "Applied Zcash demo" } });
-  connect = library;
-  return connect;
+  return connectScript.then(async () => {
+    const library = window.TrezorConnect;
+    if (!connect) {
+      await library.init({ lazyLoad: true, manifest: { email: CONNECT_CONTACT, appUrl: location.origin, appName: "Applied Zcash demo" } });
+      connect = library;
+    }
+    return connect;
+  });
 }
 
 // The payload of a call of Trezor Connect. A call with no success is an error.
@@ -132,9 +142,11 @@ try {
     }
     requestParams.value = deviceParams;
 
-    // The real device shows the request on its own screen.
+    // The real device shows the request on its own screen. The sample PCZT must have the keys
+    // of the device first. With the keys of the simulated device, the app refuses each signature.
     if (!simulated()) {
-      signButton.disabled = false;
+      signButton.disabled = !account;
+      if (!account) showResult(deviceResult, "Read the key of the Trezor first.");
       return;
     }
     try {
@@ -190,7 +202,7 @@ try {
     } catch (error) {
       showResult(deviceResult, `The device gave no signature. The answer of Trezor Connect is: ${error.message}`);
     }
-    signButton.disabled = false;
+    signButton.disabled = !account;
   });
 
   // The real device gives the public key of its account. The sample PCZT then has its keys.
@@ -213,6 +225,14 @@ try {
     realDevice.hidden = realActions.hidden = simulated();
     simulatorActions.hidden = deviceValues.hidden = !simulated();
     stepDevice.textContent = simulated() ? "2. The simulated device shows the request" : "2. The Trezor shows the request";
+    // The page loads Trezor Connect now. Then the browser sees the press of a button as the cause
+    // of the Trezor window, and does not block the window.
+    if (!simulated()) {
+      loadConnect().then(
+        () => showResult(keyResult, ""),
+        (error) => showResult(keyResult, `The page cannot use a real device. ${error.message}`, "mismatch"),
+      );
+    }
     pcztInput.value = samplePczt();
     update();
   });
