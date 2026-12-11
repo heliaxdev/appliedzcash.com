@@ -23,7 +23,7 @@ mod memo_stones;
 
 pub use bound_notes::{genesis_rho, stamp, Stamp};
 pub use customer_addresses::{customer_addresses, find_customer, CustomerAddresses};
-pub use hardware_signing::{finish_with_trezor_signatures, trezor_request, trezor_sample_pczt, TrezorFinish, TrezorRequest};
+pub use hardware_signing::{finish_with_trezor_signatures, trezor_request, trezor_sample_pczt, trezor_sample_pczt_for_account, TrezorFinish, TrezorRequest};
 pub use inspect::{inspect, Inspection};
 pub use memo::{memo_hex, memo_text, MemoView};
 pub use offline_signing::{read_pczt, PcztReading};

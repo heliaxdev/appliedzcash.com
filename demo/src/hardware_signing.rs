@@ -280,6 +280,65 @@ pub fn trezor_sample_pczt() -> String {
 /// 39,000 at m/44'/1'/0'/1/0 and a fee of 1,000. A test makes the same bytes with the builder.
 const SAMPLE_PCZT: &str = "50435a5401000000058ace9cb502b0e6dfa1050100c08db701010000010102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f200000000000a08d061976a914a579388225827d9f2fe9014add644487808c695d88ac00000101030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080000000001a579388225827d9f2fe9014add644487808c695d21030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0000002e0d4031976a914833af1a25e63456bf032ba032cc2788122f44d5288ac00000000d8b0021976a9143d3cca567e00a04819742b21a696a67da796498b88ac000102f015dc890796a0af8f31bfb2dd8cc3404662d2c289ffa45ed27bc4b27512b426dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080100000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000000000000";
 
+/// The sample PCZT for the keys of a different device, as hex. `public_key` and `chain_code`
+/// are the hex of the public key and the chain code of the account m/44'/1'/0' of that device,
+/// as the call `getPublicKey` of Trezor Connect gives them.
+///
+/// The function puts the keys of the device at m/44'/1'/0'/0/0 and m/44'/1'/0'/1/0 in place of
+/// the keys of the simulated device. The payment address stays. The device does not give the
+/// ZIP 32 fingerprint of its seed. Thus, the fingerprint of each derivation is 32 zero bytes.
+#[wasm_bindgen]
+pub fn trezor_sample_pczt_for_account(public_key: &str, chain_code: &str) -> Result<String, JsError> {
+    sample_for_account(public_key, chain_code).map_err(|error| JsError::new(&error))
+}
+
+/// The public keys in the sample PCZT: the key of the coin and the key of the change output.
+const SAMPLE_COIN_KEY: &str = "030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0";
+const SAMPLE_CHANGE_KEY: &str = "02f015dc890796a0af8f31bfb2dd8cc3404662d2c289ffa45ed27bc4b27512b426";
+
+/// The ZIP 32 seed fingerprint in the sample PCZT.
+const SAMPLE_FINGERPRINT: &str = "dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f07";
+
+fn sample_for_account(public_key: &str, chain_code: &str) -> Result<String, String> {
+    const KEY_ERROR: &str = "The public key of the account is not the hex of a compressed secp256k1 key.";
+    let key: [u8; 33] = hex::decode(public_key).ok().and_then(|bytes| bytes.try_into().ok()).ok_or(KEY_ERROR)?;
+    let chain_code: [u8; 32] = hex::decode(chain_code)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or("The chain code of the account is not the hex of 32 bytes.")?;
+    let account = k256::PublicKey::from_sec1_bytes(&key).map_err(|_| KEY_ERROR)?;
+    let mut sample = SAMPLE_PCZT.to_string();
+    // Each key and each hash has a fixed length in the PCZT encoding. Thus, new hex in the place
+    // of old hex gives a valid PCZT.
+    for (old, chain, index) in [(SAMPLE_COIN_KEY, 0, 0), (SAMPLE_CHANGE_KEY, 1, 0)] {
+        let (chain_key, chain_chain_code) = child_public_key(&account, &chain_code, chain)?;
+        let (new, _) = child_public_key(&chain_key, &chain_chain_code, index)?;
+        let new: [u8; 33] = k256::EncodedPoint::from(new).compress().as_bytes().try_into().expect("a compressed point has 33 bytes");
+        let old_bytes = hex::decode(old).expect("the constant is hex");
+        sample = sample.replace(old, &hex::encode(new));
+        sample = sample.replace(&hex::encode(hash160(&old_bytes)), &hex::encode(hash160(&new)));
+    }
+    Ok(sample.replace(SAMPLE_FINGERPRINT, &"00".repeat(32)))
+}
+
+/// The public key and the chain code of a child that is not hardened: the function CKDpub of
+/// BIP 32.
+fn child_public_key(parent: &k256::PublicKey, chain_code: &[u8; 32], index: u32) -> Result<(k256::PublicKey, [u8; 32]), String> {
+    use hmac::Mac;
+    use k256::elliptic_curve::sec1::ToEncodedPoint;
+    use k256::elliptic_curve::PrimeField;
+    const INVALID: &str = "The account has no key at this path.";
+    let mut mac = hmac::Hmac::<sha2::Sha512>::new_from_slice(chain_code).expect("HMAC accepts a key of each length");
+    mac.update(parent.to_encoded_point(true).as_bytes());
+    mac.update(&index.to_be_bytes());
+    let out = mac.finalize().into_bytes();
+    let left: [u8; 32] = out[..32].try_into().expect("the left half has 32 bytes");
+    let tweak: k256::Scalar = Option::from(k256::Scalar::from_repr(left.into())).ok_or(INVALID)?;
+    let point = k256::ProjectivePoint::GENERATOR * tweak + parent.to_projective();
+    let child = k256::PublicKey::from_affine(point.to_affine()).map_err(|_| INVALID)?;
+    Ok((child, out[32..].try_into().expect("the right half has 32 bytes")))
+}
+
 /// The transaction of a PCZT, from the fields of the PCZT only, and the public key of each
 /// input. The function does each check of the request step first. Thus, it gives no transaction
 /// for a PCZT that the request step refuses.
@@ -950,6 +1009,43 @@ mod tests {
 
     fn sample_bytes() -> Vec<u8> {
         hex::decode(SAMPLE_PCZT).unwrap()
+    }
+
+    /// The public key and the chain code of an account of the simulated device, as hex.
+    fn account_of_the_device(account: u32) -> (String, String) {
+        let (key, chain_code) = crate::trezor_sim::tests::account_public_key(account);
+        (hex::encode(key), hex::encode(chain_code))
+    }
+
+    #[test]
+    fn the_sample_for_the_account_of_the_simulated_device_is_the_sample() {
+        let (key, chain_code) = account_of_the_device(0);
+        let expected = SAMPLE_PCZT.replace(SAMPLE_FINGERPRINT, &"00".repeat(32));
+        assert_eq!(sample_for_account(&key, &chain_code).unwrap(), expected);
+        assert_eq!(hex::encode(public_key_at(SAMPLE_COIN)), SAMPLE_COIN_KEY);
+        assert_eq!(hex::encode(public_key_at(SAMPLE_CHANGE)), SAMPLE_CHANGE_KEY);
+    }
+
+    #[test]
+    fn the_sample_for_a_different_account_has_the_keys_of_that_account() {
+        let (key, chain_code) = account_of_the_device(7);
+        let bytes = hex::decode(sample_for_account(&key, &chain_code).unwrap()).unwrap();
+        // The request step reads the PCZT and finds that each key is the key of its script.
+        let request = request(&bytes).unwrap();
+        assert_eq!(request.input_paths, ["m/44'/1'/0'/0/0"]);
+        assert_eq!(request.output_kinds, ["payment", "change"]);
+        let (tx, keys) = transaction(&bytes).unwrap();
+        assert_eq!(keys, [public_key_at("m/44'/1'/7'/0/0")]);
+        assert_eq!(hex::encode(&tx.outputs[1].script), format!("76a914{}88ac", hex::encode(hash160(&public_key_at("m/44'/1'/7'/1/0")))));
+        assert_eq!(tx.outputs[0].script, hex::decode(SAMPLE_PCZT).map(|b| transaction(&b).unwrap().0.outputs[0].script.clone()).unwrap());
+    }
+
+    #[test]
+    fn an_account_key_that_is_not_valid_is_refused() {
+        let (key, chain_code) = account_of_the_device(0);
+        assert!(sample_for_account("02", &chain_code).unwrap_err().contains("public key of the account"));
+        assert!(sample_for_account(&"00".repeat(33), &chain_code).unwrap_err().contains("public key of the account"));
+        assert!(sample_for_account(&key, "abcd").unwrap_err().contains("chain code of the account"));
     }
 
     #[test]
