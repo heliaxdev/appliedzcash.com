@@ -1,33 +1,43 @@
-//! Hardware signing: make the request that a Trezor signs, from a transparent PCZT (ZIP 374).
+//! Hardware signing: a transparent PCZT (ZIP 374), a Trezor that signs it, and the app that
+//! verifies the signatures.
 //!
 //! A Trezor has transparent keys only, and it reads its own transaction format: the parameters
 //! of `signTransaction` in Trezor Connect. The app keeps the PCZT. It sends these parameters to
-//! the device. Then, as the Signer, it puts the signatures from the device in the PCZT.
+//! the device, and the device gives one signature for each input.
 //!
-//! The demo makes the parameters. It refuses each PCZT that a Trezor cannot sign, before the
-//! device receives it. The function runs in the browser and keeps no copy of the PCZT bytes: it
-//! has no storage and no network call.
+//! The demo has the two steps of the app. The first step makes the parameters. It refuses each
+//! PCZT that a Trezor cannot sign, before the device receives it. The second step calculates
+//! the signature hash of each input from the PCZT, and it verifies each signature of the device
+//! against that hash. Thus, a device that received a changed request gives signatures that the
+//! app refuses. Then the step makes the bytes of the transaction. It does not put the
+//! signatures in the PCZT: the Signer of the pczt crate needs the C library libsecp256k1. The
+//! functions run in the browser and keep no copy of the PCZT bytes: they have no storage and no
+//! network call.
 //!
 //! The device needs two fields that are private in the pczt crate: the sighash type and the
 //! BIP 32 derivation of each input. The public way to them is the feature `transparent` of the
-//! crate, which puts the C library libsecp256k1 in the WASM build. Thus, the demo reads the
-//! transparent bundle with a copy of its serde layout (`mirror`). The demo compares the public
-//! fields of the two readings. A test compares each field with the reading of the pczt crate.
+//! crate, which puts libsecp256k1 in the WASM build. Thus, the demo reads the transparent bundle
+//! with a copy of its serde layout (`mirror`). The demo compares the public fields of the two
+//! readings. A test compares each field with the reading of the pczt crate.
+//!
+//! The tests compare the signature hash, the signatures and the transaction with the results of
+//! the Signer, the Spend Finalizer and the Transaction Extractor of the pczt crate.
 
 use std::collections::BTreeMap;
 
+use k256::ecdsa::signature::hazmat::PrehashVerifier;
+use k256::ecdsa::{Signature, VerifyingKey};
 use wasm_bindgen::prelude::*;
 use zcash_address::{ToAddress, ZcashAddress};
 use zcash_protocol::consensus::NetworkType;
 use zcash_protocol::PoolType;
 
 use crate::offline_signing;
+use crate::sighash::{self, empty_orchard_digest, empty_sapling_digest, p2pkh_script_sig, DEFAULT_SEQUENCE, SIGHASH_ALL};
+use crate::txid;
 
 /// The version group ID of each version 5 transaction.
 const V5_VERSION_GROUP_ID: u32 = 0x26A7_270A;
-
-/// The sighash type that a Trezor uses for each transparent input.
-const SIGHASH_ALL: u8 = 0x01;
 
 /// The bit of a hardened index in a BIP 32 path.
 const HARDENED: u32 = 0x8000_0000;
@@ -241,6 +251,96 @@ fn request(bytes: &[u8]) -> Result<TrezorRequest, String> {
         outputs.join(",\n"),
     );
     Ok(request)
+}
+
+/// The transaction of a PCZT after the app verified the signatures of the device. `tx` is the
+/// transaction as hex. `txid` is its txid as hex, in the byte order of block explorers.
+#[wasm_bindgen(getter_with_clone)]
+pub struct TrezorFinish {
+    pub tx: String,
+    pub txid: String,
+}
+
+/// Verifies the signatures of the device for the PCZT bytes in `bytes`, and makes the
+/// transaction. `signatures` has one DER signature for each input, as hex, without the byte of
+/// the sighash type: the form of `signatures` in the result of Trezor Connect.
+#[wasm_bindgen]
+pub fn finish_with_trezor_signatures(bytes: &[u8], signatures: Vec<String>) -> Result<TrezorFinish, JsError> {
+    finish(bytes, &signatures).map_err(|error| JsError::new(&error))
+}
+
+/// A sample PCZT for the demo page, as hex. It is for Testnet, and its coin is not on the
+/// chain. It spends one coin of the simulated device at m/44'/1'/0'/0/0.
+#[wasm_bindgen]
+pub fn trezor_sample_pczt() -> String {
+    SAMPLE_PCZT.to_string()
+}
+
+/// The sample PCZT: one coin of 100,000 zatoshis, a payment of 60,000, a change output of
+/// 39,000 at m/44'/1'/0'/1/0 and a fee of 1,000. A test makes the same bytes with the builder.
+const SAMPLE_PCZT: &str = "50435a5401000000058ace9cb502b0e6dfa1050100c08db701010000010102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f200000000000a08d061976a914a579388225827d9f2fe9014add644487808c695d88ac00000101030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080000000001a579388225827d9f2fe9014add644487808c695d21030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0000002e0d4031976a914833af1a25e63456bf032ba032cc2788122f44d5288ac00000000d8b0021976a9143d3cca567e00a04819742b21a696a67da796498b88ac000102f015dc890796a0af8f31bfb2dd8cc3404662d2c289ffa45ed27bc4b27512b426dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080100000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000000000000";
+
+/// The transaction of a PCZT, from the fields of the PCZT only, and the public key of each
+/// input. The function does each check of the request step first. Thus, it gives no transaction
+/// for a PCZT that the request step refuses.
+fn transaction(bytes: &[u8]) -> Result<(sighash::Tx, Vec<[u8; 33]>), String> {
+    request(bytes)?;
+    let pczt = offline_signing::parse(bytes)?;
+    let global = pczt.global();
+    let bundle = transparent_bundle(bytes, &pczt)?;
+    let mut keys = Vec::new();
+    let mut inputs = Vec::new();
+    for input in &bundle.inputs {
+        // The request step accepted the input, so it has one derivation.
+        keys.push(*input.bip32_derivation.keys().next().ok_or("An input has no BIP 32 derivation.")?);
+        inputs.push(sighash::Input {
+            txid: input.prevout_txid,
+            index: input.prevout_index,
+            sequence: input.sequence.unwrap_or(DEFAULT_SEQUENCE),
+            value: input.value,
+            script_pubkey: input.script_pubkey.clone(),
+        });
+    }
+    let outputs = bundle.outputs.iter().map(|output| sighash::Output { value: output.value, script: output.script_pubkey.clone() }).collect();
+    let tx = sighash::Tx {
+        version_group_id: *global.version_group_id(),
+        branch_id: *global.consensus_branch_id(),
+        lock_time: global.fallback_lock_time().unwrap_or(0),
+        expiry: *global.expiry_height(),
+        inputs,
+        outputs,
+    };
+    Ok((tx, keys))
+}
+
+fn finish(bytes: &[u8], signatures: &[String]) -> Result<TrezorFinish, String> {
+    let (tx, keys) = transaction(bytes)?;
+    if signatures.len() != keys.len() {
+        return Err(format!("There are {} signatures for {} inputs. The app needs one signature for each input.", signatures.len(), keys.len()));
+    }
+    let (sapling, orchard) = (empty_sapling_digest(), empty_orchard_digest());
+    let mut script_sigs = Vec::new();
+    for (i, (signature, key)) in signatures.iter().zip(&keys).enumerate() {
+        let der = hex::decode(signature.trim()).map_err(|_| format!("The signature of input {i} is not valid hex."))?;
+        let signature = Signature::from_der(&der).map_err(|_| format!("The signature of input {i} is not a DER signature."))?;
+        if signature.normalize_s().is_some() {
+            return Err(format!("The signature of input {i} has a high S value. The app accepts a low S value only."));
+        }
+        // The encoding of a valid signature has one form. A different form is a different txid.
+        if signature.to_der().as_bytes() != der {
+            return Err(format!("The signature of input {i} is not a DER signature."));
+        }
+        let verifying_key = VerifyingKey::from_sec1_bytes(key).map_err(|_| format!("The key of input {i} is not a valid public key."))?;
+        // The hash is from the PCZT of the app. The device made its hash from the request.
+        let digest = tx.sighash_all(i, &sapling, &orchard)?;
+        verifying_key
+            .verify_prehash(&digest, &signature)
+            .map_err(|_| format!("The signature of input {i} is incorrect. The device signed a different transaction."))?;
+        script_sigs.push(p2pkh_script_sig(&der, key)?);
+    }
+    let tx = hex::encode(tx.bytes(&script_sigs)?);
+    let txid = txid::explorer_txid(&tx)?;
+    Ok(TrezorFinish { tx, txid })
 }
 
 /// Reads the transparent bundle of the PCZT bytes with the mirror. `pczt` is the reading of the
@@ -778,5 +878,264 @@ mod tests {
     fn outputs_larger_than_the_inputs_are_refused() {
         let bytes = main_v5(&[In(1, Some(path(133, 0, 0, 0)), 10_000)], &[(Pay::Key(2), 10_001)]);
         assert_eq!(error(&bytes), "The sum of the output values is larger than the sum of the input values.");
+    }
+
+    // The tests below are for the second step: the signatures of the device and the transaction.
+
+    use crate::trezor_sim::tests::{public_key_at, seed, sign_request};
+    use crate::trezor_sim::trezor_sim_changed_address;
+    use pczt::roles::{io_finalizer::IoFinalizer, signer::Signer, spend_finalizer::SpendFinalizer, tx_extractor::TransactionExtractor};
+
+    /// The branch ID and the expiry height of the sample PCZT. The firmware of a Trezor has no
+    /// list of branch IDs: it signs with the value of the request.
+    const SAMPLE_BRANCH: BranchId = BranchId::Nu6_2;
+    const SAMPLE_EXPIRY: u32 = 3_000_000;
+
+    /// The paths of the sample PCZT: the coin, the change output, and the key of the payment
+    /// address, which is in a different account.
+    const SAMPLE_COIN: &str = "m/44'/1'/0'/0/0";
+    const SAMPLE_CHANGE: &str = "m/44'/1'/0'/1/0";
+    const SAMPLE_PAYEE: &str = "m/44'/1'/1'/0/0";
+
+    fn device_address(path: &str) -> TransparentAddress {
+        TransparentAddress::PublicKeyHash(hash160(&public_key_at(path)))
+    }
+
+    /// The sample PCZT, from the builder and the Updater. Each derivation has the ZIP 32 seed
+    /// fingerprint of the seed of the simulated device. The input has its hash160 preimage, so
+    /// the Signer of the pczt crate can find the key of the coin.
+    fn sample() -> pczt::Pczt {
+        let fingerprint = zip32::fingerprint::SeedFingerprint::from_seed(&seed()).unwrap().to_bytes();
+        assert_eq!(hex::encode(fingerprint), "dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f07");
+        let coin_key = public_key_at(SAMPLE_COIN);
+        let mut builder = TransparentBuilder::empty();
+        let coin = TxOut::new(Zatoshis::from_u64(100_000).unwrap(), device_address(SAMPLE_COIN).script().into());
+        builder.add_p2pkh_input(PublicKey::from_slice(&coin_key).unwrap(), OutPoint::new(txid(1), 0), coin).unwrap();
+        builder.add_output(&device_address(SAMPLE_PAYEE), Zatoshis::from_u64(60_000).unwrap()).unwrap();
+        builder.add_output(&device_address(SAMPLE_CHANGE), Zatoshis::from_u64(39_000).unwrap()).unwrap();
+        let parts = PcztParts {
+            params: TestNetwork,
+            version: TxVersion::V5,
+            consensus_branch_id: SAMPLE_BRANCH,
+            lock_time: 0,
+            expiry_height: SAMPLE_EXPIRY.into(),
+            transparent: builder.build_for_pczt(),
+            sapling: None,
+            orchard: None,
+            ironwood: None,
+        };
+        let updated = Updater::new(Creator::build_from_parts(parts).unwrap())
+            .update_transparent_with(|mut updater| {
+                updater.update_input_with(0, |mut input| {
+                    input.set_bip32_derivation(coin_key, Bip32Derivation::parse(fingerprint, path(1, 0, 0, 0)).unwrap());
+                    input.set_hash160_preimage(coin_key.to_vec());
+                    Ok(())
+                })?;
+                updater.update_output_with(1, |mut output| {
+                    output.set_bip32_derivation(public_key_at(SAMPLE_CHANGE), Bip32Derivation::parse(fingerprint, path(1, 0, 1, 0)).unwrap());
+                    Ok(())
+                })
+            })
+            .unwrap()
+            .finish();
+        io_finalize(updated, 1)
+    }
+
+    /// The PCZT after the IO Finalizer. The Signer and the Transaction Extractor of the pczt
+    /// crate need this step. `seed` is the seed of the RNG of the step.
+    fn io_finalize(pczt: pczt::Pczt, seed: u64) -> pczt::Pczt {
+        use rand_core::SeedableRng;
+        IoFinalizer::new(pczt).finalize_io(TestRng(rand_chacha::ChaCha20Rng::seed_from_u64(seed))).unwrap()
+    }
+
+    fn sample_bytes() -> Vec<u8> {
+        hex::decode(SAMPLE_PCZT).unwrap()
+    }
+
+    #[test]
+    fn the_sample_is_the_pczt_of_the_builder() {
+        assert_eq!(hex::encode(sample().serialize().unwrap()), SAMPLE_PCZT);
+        assert_eq!(trezor_sample_pczt(), SAMPLE_PCZT);
+        // The IO Finalizer uses no random bytes for a transparent PCZT.
+        let again = io_finalize(pczt::Pczt::parse(&sample_bytes()).unwrap(), 2);
+        assert_eq!(hex::encode(again.serialize().unwrap()), SAMPLE_PCZT);
+    }
+
+    #[test]
+    fn the_request_of_the_sample() {
+        let request = request(&sample_bytes()).unwrap();
+        let payee = ZcashAddress::from_transparent_p2pkh(NetworkType::Test, hash160(&public_key_at(SAMPLE_PAYEE))).encode();
+        assert_eq!(request.coin, "taz");
+        assert_eq!(request.fee, "1000");
+        assert_eq!(request.input_paths, [SAMPLE_COIN]);
+        assert_eq!(request.input_amounts, ["100000"]);
+        assert_eq!(request.output_kinds, ["payment", "change"]);
+        assert_eq!(request.output_targets, [payee.as_str(), SAMPLE_CHANGE]);
+        assert_eq!(request.output_amounts, ["60000", "39000"]);
+        assert!(request.params.contains(&format!("\"branchId\": {}", u32::from(SAMPLE_BRANCH))));
+        assert!(request.params.contains(&format!("\"expiry\": {SAMPLE_EXPIRY}")));
+        assert_ne!(payee, trezor_sim_changed_address());
+    }
+
+    /// The Transaction Extractor takes an RNG of rand_core 0.10, for the shielded bundles. A
+    /// transparent transaction uses no random bytes, so the RNG of the test gives constant bytes.
+    struct TestRng(rand_chacha::ChaCha20Rng);
+
+    impl rand_core_010::TryRng for TestRng {
+        type Error = core::convert::Infallible;
+        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+            Ok(rand_core::RngCore::next_u32(&mut self.0))
+        }
+        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+            Ok(rand_core::RngCore::next_u64(&mut self.0))
+        }
+        fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Self::Error> {
+            rand_core::RngCore::fill_bytes(&mut self.0, bytes);
+            Ok(())
+        }
+    }
+
+    impl rand_core_010::TryCryptoRng for TestRng {}
+
+    /// The transaction bytes that the roles of the pczt crate give for a PCZT with signatures.
+    fn extract(signed: pczt::Pczt) -> String {
+        use rand_core::SeedableRng;
+        let finalized = SpendFinalizer::new(signed).finalize_spends().unwrap();
+        let tx = TransactionExtractor::new(finalized).extract(TestRng(rand_chacha::ChaCha20Rng::seed_from_u64(1))).unwrap();
+        let mut bytes = Vec::new();
+        tx.write(&mut bytes).unwrap();
+        hex::encode(bytes)
+    }
+
+    fn secp_signature(der_hex: &str) -> secp256k1::ecdsa::Signature {
+        secp256k1::ecdsa::Signature::from_der(&hex::decode(der_hex).unwrap()).unwrap()
+    }
+
+    /// The sample goes through each step: the request, the device, the check of the signatures
+    /// and the transaction. The Signer, the Spend Finalizer and the Transaction Extractor of the
+    /// pczt crate give the same signature hash and the same transaction.
+    #[test]
+    fn the_sample_from_the_request_to_the_transaction() {
+        let bytes = sample_bytes();
+        let request = request(&bytes).unwrap();
+        let (signatures, device_tx) = sign_request(&request.params).unwrap();
+        assert_eq!(signatures.len(), 1);
+        let finished = finish(&bytes, &signatures).unwrap();
+        assert_eq!(finished.tx, device_tx);
+        assert_eq!(finished.txid, crate::txid::explorer_txid(&device_tx).unwrap());
+        assert_eq!(finished.txid.len(), 64);
+
+        let (tx, keys) = transaction(&bytes).unwrap();
+        assert_eq!(keys, [public_key_at(SAMPLE_COIN)]);
+        let mut signer = Signer::new(pczt::Pczt::parse(&bytes).unwrap()).unwrap();
+        let ours = tx.sighash_all(0, &empty_sapling_digest(), &empty_orchard_digest()).unwrap();
+        assert_eq!(signer.transparent_sighash(0).unwrap(), ours);
+        signer.append_transparent_signature(0, secp_signature(&signatures[0])).unwrap();
+        assert_eq!(extract(signer.finish()), finished.tx);
+    }
+
+    /// The payment address of the request changes on the way to the device. The device signs
+    /// the changed payment. The app refuses the signature.
+    #[test]
+    fn a_changed_request_gives_a_signature_that_the_app_refuses() {
+        let bytes = sample_bytes();
+        let request = request(&bytes).unwrap();
+        let changed = request.params.replace(&request.output_targets[0], &trezor_sim_changed_address());
+        assert_ne!(changed, request.params);
+        let (signatures, device_tx) = sign_request(&changed).unwrap();
+        let wrong = "The signature of input 0 is incorrect. The device signed a different transaction.";
+        assert_eq!(finish(&bytes, &signatures).err().unwrap(), wrong);
+        // The Signer of the pczt crate refuses the same signature.
+        let mut signer = Signer::new(pczt::Pczt::parse(&bytes).unwrap()).unwrap();
+        assert!(signer.append_transparent_signature(0, secp_signature(&signatures[0])).is_err());
+        // The transaction of the device pays the changed address, so it is a different transaction.
+        let good = finish(&bytes, &sign_request(&request.params).unwrap().0).unwrap();
+        assert_ne!(device_tx, good.tx);
+
+        // Each other change of the request has the same result.
+        for (from, to) in [("\"60000\"", "\"60001\""), ("\"39000\"", "\"38999\""), ("\"100000\"", "\"100001\""), ("\"expiry\": 3000000", "\"expiry\": 3000001"), ("\"locktime\": 0", "\"locktime\": 1"), ("m/44'/1'/0'/1/0", "m/44'/1'/0'/1/1"), ("m/44'/1'/0'/0/0", "m/44'/1'/0'/0/2"), ("\"prev_index\": 0", "\"prev_index\": 1"), ("\"script_type\": \"SPENDADDRESS\"", "\"sequence\": 0, \"script_type\": \"SPENDADDRESS\"")] {
+            let changed = request.params.replace(from, to);
+            assert_ne!(changed, request.params, "{from}");
+            let (signatures, _) = sign_request(&changed).unwrap();
+            assert_eq!(finish(&bytes, &signatures).err().unwrap(), wrong, "{from}");
+        }
+    }
+
+    #[test]
+    fn signatures_of_an_incorrect_form_are_refused() {
+        let bytes = sample_bytes();
+        let (signatures, _) = sign_request(&request(&bytes).unwrap().params).unwrap();
+        let good = signatures[0].clone();
+        let error = |signatures: &[String]| finish(&bytes, signatures).err().unwrap();
+        assert_eq!(error(&[]), "There are 0 signatures for 1 inputs. The app needs one signature for each input.");
+        assert_eq!(error(&[good.clone(), good.clone()]), "There are 2 signatures for 1 inputs. The app needs one signature for each input.");
+        assert_eq!(error(&["zz".into()]), "The signature of input 0 is not valid hex.");
+        assert_eq!(error(&[String::new()]), "The signature of input 0 is not a DER signature.");
+        assert_eq!(error(&[format!("{good}00")]), "The signature of input 0 is not a DER signature.");
+        // The form of a scriptSig: the signature with the byte of the sighash type.
+        assert_eq!(error(&[format!("{good}01")]), "The signature of input 0 is not a DER signature.");
+        let signature = Signature::from_der(&hex::decode(&good).unwrap()).unwrap();
+        let high = Signature::from_scalars(signature.r(), -*signature.s()).unwrap();
+        assert_eq!(error(&[hex::encode(high.to_der().as_bytes())]), "The signature of input 0 has a high S value. The app accepts a low S value only.");
+        // Space at the start or the end of the hex is not an error.
+        assert!(finish(&bytes, &[format!(" {good}\n")]).is_ok());
+    }
+
+    #[test]
+    fn the_second_step_refuses_what_the_request_step_refuses() {
+        use crate::offline_signing::tests::shielded_bytes;
+        let finish_error = |bytes: &[u8]| finish(bytes, &[]).err().unwrap();
+        assert_eq!(finish_error(&shielded_bytes(false)), error(&shielded_bytes(false)));
+        assert_eq!(finish_error(&[]), error(&[]));
+        let bytes = rewrite(&payment_with_change(), |bundle| bundle.inputs[0].sighash_type = 0x81);
+        assert_eq!(finish_error(&bytes), error(&bytes));
+    }
+
+    /// A PCZT with two inputs of keys that are not keys of the device. The Signer of the pczt
+    /// crate signs it. The second step accepts these signatures and makes the transaction of the
+    /// Transaction Extractor.
+    #[test]
+    fn two_inputs_with_signatures_of_the_pczt_signer() {
+        let pczt = build(
+            MainNetwork,
+            TxVersion::V5,
+            BranchId::Nu6_2,
+            &[In(1, Some(path(133, 0, 0, 0)), 100_000), In(4, Some(path(133, 0, 0, 1)), 5_000)],
+            &[(Pay::Key(2), 60_000), (Pay::Change(3, path(133, 0, 1, 0)), 44_000)],
+        );
+        let pczt = io_finalize(pczt, 1);
+        let bytes = pczt.clone().serialize().unwrap();
+        let (tx, keys) = transaction(&bytes).unwrap();
+        assert_eq!(keys, [key(1), key(4)]);
+        let mut signer = Signer::new(pczt).unwrap();
+        for (i, n) in [1u8, 4].into_iter().enumerate() {
+            let ours = tx.sighash_all(i, &empty_sapling_digest(), &empty_orchard_digest()).unwrap();
+            assert_eq!(signer.transparent_sighash(i).unwrap(), ours, "input {i}");
+            signer.sign_transparent(i, &SecretKey::from_secret_bytes([n; 32]).unwrap()).unwrap();
+        }
+        let signed = signer.finish();
+        let signed_bytes = signed.clone().serialize().unwrap();
+        let bundle = transparent_bundle(&signed_bytes, &pczt::Pczt::parse(&signed_bytes).unwrap()).unwrap();
+        let signatures: Vec<String> = bundle
+            .inputs
+            .iter()
+            .map(|input| {
+                let with_type = input.partial_signatures.values().next().expect("the Signer added one signature");
+                assert_eq!(with_type.last(), Some(&SIGHASH_ALL));
+                hex::encode(&with_type[..with_type.len() - 1])
+            })
+            .collect();
+        let finished = finish(&bytes, &signatures).unwrap();
+        assert_eq!(finished.tx, extract(signed));
+        // The signatures in the other order are for the incorrect inputs.
+        let swapped = [signatures[1].clone(), signatures[0].clone()];
+        assert_eq!(finish(&bytes, &swapped).err().unwrap(), "The signature of input 0 is incorrect. The device signed a different transaction.");
+    }
+
+    /// A helper for a new sample: it shows the hex of the PCZT of the builder.
+    #[test]
+    #[ignore]
+    fn show_the_sample() {
+        println!("{}", hex::encode(sample().serialize().unwrap()));
     }
 }
