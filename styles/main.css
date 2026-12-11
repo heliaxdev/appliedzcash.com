@@ -869,6 +869,11 @@ main > ol:not(.bytes) > li:not(:last-child)::after {
   margin-top: var(--space-4);
 }
 
+/* The class rules below give a display value. Thus, the attribute needs its own rule. */
+.demo [hidden] {
+  display: none !important;
+}
+
 .demo .actions {
   display: flex;
   flex-wrap: wrap;

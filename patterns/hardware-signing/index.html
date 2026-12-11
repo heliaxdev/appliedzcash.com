@@ -83,8 +83,7 @@
           <p class="notice-title">Note</p>
           <p>
             The device is a simulation in the browser. Its seed is public: the BIP 39 phrase of 12 times the word
-            "all". Do not send funds to its addresses. A real Trezor needs Trezor Connect, and this site does not
-            load it. The screen is simpler than the screen of a real device.
+            "all". Do not send funds to its addresses. The screen is simpler than the screen of a real device.
           </p>
           <p>The demo sends no transaction. The coin of the sample PCZT is not on the chain.</p>
           <p>
@@ -93,11 +92,38 @@
             seed, the app refuses the signatures.
           </p>
         </div>
+        <div class="notice warning">
+          <p class="notice-title">Warning</p>
+          <p>
+            To use a real Trezor, clear "Use the simulated Trezor". The page then loads Trezor Connect from
+            <code>connect.trezor.io</code>, and Trezor Connect opens a window of Trezor. The servers of Trezor see
+            your IP address. With the simulated device, the page loads nothing from a different site.
+          </p>
+          <p>
+            No person tested this path with a device. A check compared the simulated device with the emulator of
+            the Trezor firmware, through the Python library of Trezor. Trezor Connect was not a part of that check.
+          </p>
+          <p>
+            The real device signs the sample PCZT with its own keys. The coin of the sample is not on the chain.
+            Thus, the signed transaction has no effect, and the demo does not send it.
+          </p>
+        </div>
 
         <div class="demo" id="hardware-demo">
           <div class="demo-head">
             <span class="demo-label">Demo</span>
             <p class="status" id="demo-status" role="status" data-state="loading">Wait</p>
+          </div>
+          <fieldset class="signers">
+            <legend>Device</legend>
+            <label><input type="checkbox" id="simulator-input" checked disabled /> Use the simulated Trezor</label>
+          </fieldset>
+          <div id="real-device" hidden>
+            <p>The sample PCZT must have the keys of your device. Connect the Trezor. Then read the key of its Testnet account.</p>
+            <div class="actions">
+              <button type="button" id="key-button" class="secondary">Read the key of the Trezor</button>
+            </div>
+            <p class="result" id="key-result" aria-live="polite"></p>
           </div>
           <label for="pczt-input">PCZT, hex</label>
           <textarea id="pczt-input" rows="5" spellcheck="false" disabled></textarea>
@@ -116,9 +142,12 @@
 
           <h3 id="step-device">2. The simulated device shows the request</h3>
           <dl class="values" id="device-values"></dl>
-          <div class="actions">
+          <div class="actions" id="simulator-actions">
             <button type="button" id="confirm-button" disabled>Confirm</button>
             <button type="button" id="cancel-button" class="secondary" disabled>Cancel</button>
+          </div>
+          <div class="actions" id="real-actions" hidden>
+            <button type="button" id="sign-button" disabled>Sign with the Trezor</button>
           </div>
           <p class="result" id="device-result" aria-live="polite"></p>
 

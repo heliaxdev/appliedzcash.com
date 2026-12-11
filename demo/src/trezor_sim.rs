@@ -9,10 +9,12 @@
 //! Trezor emulator also uses. Thus, the keys are for a demo on Testnet only. They protect no
 //! funds.
 //!
-//! The rules follow the Trezor firmware: the default sequence number, the outputs that the
-//! screen does not show (change), the order of the screen and the form of the signatures. A
-//! test signs the request of a device test of the firmware and compares each byte of the
-//! result. The simulation is simpler than a device. It refuses a request with the keys of two
+//! The rules follow the Trezor firmware: the default sequence number, the largest index of a
+//! path, the outputs that the screen does not show (change), the order and the words of the
+//! screen and the form of the signatures. A test signs the request of a device test of the
+//! firmware and compares each byte of the result. The check in `tools/trezor-emulator` sends
+//! the same requests to the emulator of the firmware and to this module, and compares the
+//! results. The simulation is simpler than a device. It refuses a request with the keys of two
 //! accounts, and it has no warning for a large fee.
 
 use hmac::{Hmac, Mac};
@@ -40,8 +42,11 @@ const HARDENED: u32 = 0x8000_0000;
 /// The version group ID of each version 5 transaction.
 const V5_VERSION_GROUP_ID: u32 = 0x26A7_270A;
 
-/// The largest address index of a change output that the firmware does not show.
-const MAX_CHANGE_INDEX: u32 = 1_000_000;
+/// The largest address index of a path that the firmware accepts.
+const MAX_ADDRESS_INDEX: u32 = 1_000_000;
+
+/// A lock time below this number is a block height. A larger lock time is a Unix time.
+const LOCK_TIME_THRESHOLD: u32 = 500_000_000;
 
 /// The number of zatoshis in one TAZ.
 const COIN: u64 = 100_000_000;
@@ -185,6 +190,9 @@ fn parse_path(label: &str, text: &str) -> Result<Path, String> {
     };
     let hardened = |part: &str| part.strip_suffix('\'').and_then(number);
     match (hardened(purpose), hardened(coin), hardened(account), number(change), number(index)) {
+        (Some(44), Some(1), Some(_), Some(0..=1), Some(index)) if index > MAX_ADDRESS_INDEX => {
+            Err(format!("The path of {label} is {text}. The device refuses an index larger than {MAX_ADDRESS_INDEX}."))
+        }
         (Some(44), Some(1), Some(account), Some(change @ 0..=1), Some(index)) => Ok(Path { account, change, index }),
         _ => Err(error()),
     }
@@ -350,8 +358,8 @@ fn check(params: &str) -> Result<Checked, String> {
                 let path = parse_path(&label, path_text)?;
                 let key = public_key(&key_at(&path.indexes())?);
                 // The rule of the firmware for change: the account of the inputs, chain 0 or
-                // 1 (the path check gives that), a small index and an amount above zero.
-                let change = Some(path.account) == account && path.index <= MAX_CHANGE_INDEX && value > 0;
+                // 1 and a small index (the path check gives the two), and an amount above zero.
+                let change = Some(path.account) == account && value > 0;
                 (p2pkh_script(&hash160(&key)), (!change).then(|| p2pkh_address(&key)))
             }
             _ => return Err(format!("The target of {label} must be one address or one path.")),
@@ -359,8 +367,8 @@ fn check(params: &str) -> Result<Checked, String> {
         match shown {
             Some(address) => {
                 let n = rows.len() / 2 + 1;
-                rows.push((format!("Payment {n}: address"), address));
-                rows.push((format!("Payment {n}: amount"), taz(value)));
+                rows.push((format!("Recipient #{n}"), address));
+                rows.push((format!("Amount #{n}"), taz(value)));
             }
             None => change_out += value,
         }
@@ -370,10 +378,19 @@ fn check(params: &str) -> Result<Checked, String> {
         .checked_sub(total_out)
         .ok_or("The sum of the output amounts is larger than the sum of the input amounts.")?;
     if request.locktime > 0 {
-        rows.push(("Lock time".into(), request.locktime.to_string()));
+        // Nodes ignore the lock time of a transaction if each input has the largest sequence
+        // number. The firmware shows a warning for such a request.
+        let value = if inputs.iter().all(|input| input.sequence == u32::MAX) {
+            format!("{}, with no effect", request.locktime)
+        } else if request.locktime < LOCK_TIME_THRESHOLD {
+            format!("block height {}", request.locktime)
+        } else {
+            format!("Unix time {}", request.locktime)
+        };
+        rows.push(("Locktime".into(), value));
     }
     rows.push(("Total amount".into(), taz(total_in - change_out)));
-    rows.push(("Fee".into(), taz(fee)));
+    rows.push(("Including fee".into(), taz(fee)));
 
     let tx = sighash::Tx {
         version_group_id: request.version_group_id,
@@ -422,6 +439,22 @@ pub(crate) mod tests {
     /// The compressed public key of the device at a path.
     pub(crate) fn public_key_at(path: &str) -> [u8; 33] {
         public_key(&key_at(&parse_path("a test", path).unwrap().indexes()).unwrap())
+    }
+
+    /// The compressed public key and the chain code of the account m/44'/1'/account' of the device.
+    pub(crate) fn account_public_key(account: u32) -> ([u8; 33], [u8; 32]) {
+        let mut key = scalar(&MASTER_KEY).unwrap();
+        let mut chain_code = MASTER_CHAIN_CODE;
+        for index in [44 | HARDENED, 1 | HARDENED, account | HARDENED] {
+            let mut mac = HmacSha512::new_from_slice(&chain_code).unwrap();
+            mac.update(&[0]);
+            mac.update(&key.to_bytes());
+            mac.update(&index.to_be_bytes());
+            let out = mac.finalize().into_bytes();
+            key += scalar(&out[..32]).unwrap();
+            chain_code.copy_from_slice(&out[32..]);
+        }
+        (public_key(&key), chain_code)
     }
 
     /// The result of the device for a request: the signatures and the transaction, or the error.
@@ -510,7 +543,7 @@ pub(crate) mod tests {
     fn the_screen_of_the_firmware_request() {
         assert_eq!(
             rows(&firmware_request()),
-            pairs(&[("Payment 1: address", FIRMWARE_OUTPUT), ("Payment 1: amount", "0.0413472 TAZ"), ("Total amount", "0.0415412 TAZ"), ("Fee", "0.000194 TAZ")])
+            pairs(&[("Recipient #1", FIRMWARE_OUTPUT), ("Amount #1", "0.0413472 TAZ"), ("Total amount", "0.0415412 TAZ"), ("Including fee", "0.000194 TAZ")])
         );
     }
 
@@ -551,7 +584,7 @@ pub(crate) mod tests {
         let params = request("", &[&pay(60_000), &to_path("m/44'/1'/0'/1/0", 39_000)]);
         assert_eq!(
             rows(&params),
-            pairs(&[("Payment 1: address", FIRMWARE_INPUT), ("Payment 1: amount", "0.0006 TAZ"), ("Total amount", "0.00061 TAZ"), ("Fee", "0.00001 TAZ")])
+            pairs(&[("Recipient #1", FIRMWARE_INPUT), ("Amount #1", "0.0006 TAZ"), ("Total amount", "0.00061 TAZ"), ("Including fee", "0.00001 TAZ")])
         );
         assert_eq!(signed_outputs(&params)[1], (39_000, script_of("m/44'/1'/0'/1/0")));
     }
@@ -572,30 +605,43 @@ pub(crate) mod tests {
         assert_eq!(
             rows(&params),
             pairs(&[
-                ("Payment 1: address", FIRMWARE_INPUT),
-                ("Payment 1: amount", "0.0006 TAZ"),
-                ("Payment 2: address", &address),
-                ("Payment 2: amount", "0.00039 TAZ"),
+                ("Recipient #1", FIRMWARE_INPUT),
+                ("Amount #1", "0.0006 TAZ"),
+                ("Recipient #2", &address),
+                ("Amount #2", "0.00039 TAZ"),
                 ("Total amount", "0.001 TAZ"),
-                ("Fee", "0.00001 TAZ"),
+                ("Including fee", "0.00001 TAZ"),
             ])
         );
         assert_eq!(signed_outputs(&params)[1], (39_000, script_of("m/44'/1'/3'/1/0")));
     }
 
     #[test]
-    fn a_change_output_with_a_large_index_or_no_amount_is_a_payment() {
+    fn a_change_output_with_no_amount_is_a_payment() {
         let shown = |output: &str| rows(&request("", &[output])).len() == 4;
-        assert!(shown(&to_path("m/44'/1'/0'/1/1000001", 39_000)));
         assert!(!shown(&to_path("m/44'/1'/0'/1/1000000", 39_000)));
         assert!(shown(&to_path("m/44'/1'/0'/1/0", 0)));
     }
 
+    /// The firmware gives the error "Forbidden key path" for these paths.
+    #[test]
+    fn a_path_with_an_index_above_the_limit_is_refused() {
+        let refused = |params: &str| sign_request(params).unwrap_err().contains("refuses an index larger than 1000000");
+        assert!(refused(&request("", &[&to_path("m/44'/1'/0'/1/1000001", 39_000)])));
+        assert!(refused(&request("", &[&pay(99_000)]).replace("m/44'/1'/0'/0/0\"", "m/44'/1'/0'/0/1000001\"")));
+    }
+
     #[test]
     fn a_lock_time_has_a_row_before_the_total() {
-        let params = request("", &[&pay(99_000)]).replace("\"locktime\": 0", "\"locktime\": 2500000");
-        assert_eq!(rows(&params)[2], ("Lock time".to_string(), "2500000".to_string()));
-        assert_eq!(rows(&params).len(), 5);
+        let height = request("", &[&pay(99_000)]).replace("\"locktime\": 0", "\"locktime\": 2500000");
+        assert_eq!(rows(&height)[2], ("Locktime".to_string(), "2500000, with no effect".to_string()));
+        assert_eq!(rows(&height).len(), 5);
+        let with_sequence = |lock_time: u32| {
+            let params = height.replace("2500000", &lock_time.to_string()).replace("\"script_type\": \"SPENDADDRESS\"", "\"sequence\": 4294967294, \"script_type\": \"SPENDADDRESS\"");
+            rows(&params)[2].1.clone()
+        };
+        assert_eq!(with_sequence(2_500_000), "block height 2500000");
+        assert_eq!(with_sequence(1_800_000_000), "Unix time 1800000000");
     }
 
     #[test]
@@ -782,6 +828,6 @@ pub(crate) mod tests {
 
     #[test]
     fn a_request_with_no_outputs_gives_all_to_the_fee() {
-        assert_eq!(rows(&request("", &[])), pairs(&[("Total amount", "0.001 TAZ"), ("Fee", "0.001 TAZ")]));
+        assert_eq!(rows(&request("", &[])), pairs(&[("Total amount", "0.001 TAZ"), ("Including fee", "0.001 TAZ")]));
     }
 }
