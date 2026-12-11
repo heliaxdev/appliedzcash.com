@@ -4,7 +4,7 @@
 # must contain the .git folder with the full history.
 
 # 1. The demo crate: WASM, its JS glue, and the license notices.
-FROM rust:1-bookworm AS wasm
+FROM --platform=$BUILDPLATFORM rust:1-bookworm AS wasm
 RUN rustup target add wasm32-unknown-unknown
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo install cargo-about --locked --features cli --version 0.9.3
@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && cargo about generate --locked --fail -o /out/wasm/notices.html about.hbs
 
 # 2. The site: the pages and the machine indexes.
-FROM python:3-slim-bookworm AS site
+FROM --platform=$BUILDPLATFORM python:3-slim-bookworm AS site
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
