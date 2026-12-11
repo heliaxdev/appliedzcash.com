@@ -7,7 +7,9 @@ import json
 import sys
 from pathlib import Path
 
-MODELS = {"T2T1": "Trezor Model T", "T3T1": "Trezor Safe 5"}
+MODELS = {"T2T1": "Trezor Model T", "T3B1": "Trezor Safe 3", "T3T1": "Trezor Safe 5"}
+# The model for the requests through Trezor Connect.
+CONNECT_MODEL = "T2T1"
 
 
 def squeeze(text):
@@ -40,6 +42,26 @@ def screen_differences(rows, screens):
     return found
 
 
+def verdict_of(request, simulated, real, with_screens):
+    """The verdict for one request, and if the two results are different."""
+    if "signatures" in simulated and "signatures" in real:
+        differences = screen_differences(simulated["rows"], real["screens"]) if with_screens else []
+        if simulated["signatures"] != real["signatures"] or simulated["serialized_tx"] != real["serialized_tx"]:
+            differences.insert(0, "the signatures or the transactions have different bytes")
+        same = "same bytes, same screens" if with_screens else "same bytes"
+        verdict = same if not differences else "DIFFERENT: " + "; ".join(differences)
+    elif "signatures" not in simulated and "signatures" not in real:
+        differences = []
+        verdict = "the two refuse"
+    else:
+        side = "the firmware signs" if "signatures" in real else f"the firmware refuses ({real.get('error')})"
+        differences = [side]
+        verdict = f"DIFFERENT: {side}, the simulated device does the opposite"
+    if differences and request.get("known"):
+        return "known difference: " + request["known"], False
+    return verdict, bool(differences)
+
+
 def main():
     directory = Path(sys.argv[1])
     requests = json.load(open(directory / "requests.json"))
@@ -47,26 +69,27 @@ def main():
     for model, name in MODELS.items():
         results = json.load(open(directory / f"{model}.json"))
         firmware = next(iter(results.values())).get("firmware", "?")
-        print(f"\n{name} ({model}), firmware {firmware}")
+        print(f"\n{name} ({model}), firmware {firmware}, through the Python library of Trezor")
         for request in requests:
-            simulated, real = request["simulated"], results[request["name"]]
-            if "signatures" in simulated and "signatures" in real:
-                differences = screen_differences(simulated["rows"], real["screens"])
-                if simulated["signatures"] != real["signatures"] or simulated["serialized_tx"] != real["serialized_tx"]:
-                    differences.insert(0, "the signatures or the transactions have different bytes")
-                verdict = "same bytes, same screens" if not differences else "DIFFERENT: " + "; ".join(differences)
-            elif "signatures" not in simulated and "signatures" not in real:
-                differences = []
-                verdict = "the two refuse"
-            else:
-                side = "the firmware signs" if "signatures" in real else f"the firmware refuses ({real.get('error')})"
-                differences = [side]
-                verdict = f"DIFFERENT: {side}, the simulated device does the opposite"
-            if differences and request.get("known"):
-                verdict = "known difference: " + request["known"]
-            elif differences:
-                failures += 1
+            verdict, different = verdict_of(request, request["simulated"], results[request["name"]], True)
+            failures += different
             print(f"  {request['name']:30} {verdict}")
+
+    # The same requests through Trezor Connect. The driver of that route reads no screens.
+    connect = json.load(open(directory / f"connect-{CONNECT_MODEL}.json"))
+    print(f"\n{MODELS[CONNECT_MODEL]} ({CONNECT_MODEL}), through Trezor Connect {connect['connect']}")
+    expected = json.load(open(directory / f"{CONNECT_MODEL}.json"))
+    account = connect["account"]
+    print(f"  {'key of the account':30} public key {account.get('publicKey', account.get('error'))}")
+    for request in requests:
+        verdict, different = verdict_of(request, request["simulated"], connect["requests"][request["name"]], False)
+        # Trezor Connect must also give the bytes of the Python library, for a request with a known difference.
+        python, through = expected[request["name"]], connect["requests"][request["name"]]
+        if python.get("signatures") != through.get("signatures") or python.get("serialized_tx") != through.get("serialized_tx"):
+            verdict, different = "DIFFERENT: Trezor Connect and the Python library give different results", True
+        failures += different
+        print(f"  {request['name']:30} {verdict}")
+
     print(f"\n{failures} differences that are not known." if failures else "\nThe simulated device and the firmware agree.")
     sys.exit(1 if failures else 0)
 
