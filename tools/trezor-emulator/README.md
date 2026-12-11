@@ -2,9 +2,9 @@
 
 The demo of the hardware signing page has a simulated Trezor (`demo/src/trezor_sim.rs`). This check sends the same requests to the simulated device and to the emulator of the Trezor firmware. Then it compares the results.
 
-The emulator is the firmware of a device as a Linux program. Trezor publishes one for each firmware release. The check uses the emulators of the Trezor Model T, the Trezor Safe 3 and the Trezor Safe 5, in a Docker container.
+The emulator is the firmware of a device as a Linux program. Trezor publishes one for each firmware release. The check uses the emulators of the Trezor Model T, the Trezor Safe 3 and the Trezor Safe 5, in a Docker container. The Trezor Safe 3 has two revisions with different hardware, T2B1 and T3B1. The check has the two.
 
-The requests go to the emulator two ways: through the Python library of Trezor, and through Trezor Connect for Node.js. A web app uses Trezor Connect. Thus, the second way shows that Trezor Connect sends the request of the demo to the device with no change.
+The requests go to the emulator two ways: through the Python library of Trezor for each model, and through Trezor Connect for Node.js for the Model T and the Safe 3 (T2B1). A web app uses Trezor Connect. Thus, the second way shows that Trezor Connect sends the request of the demo to the device with no change.
 
 `ASSUMPTIONS.md` lists each assumption of the demo about Trezor, with its check.
 
