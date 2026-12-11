@@ -7,9 +7,15 @@ import json
 import sys
 from pathlib import Path
 
-MODELS = {"T2T1": "Trezor Model T", "T3B1": "Trezor Safe 3", "T3T1": "Trezor Safe 5"}
-# The model for the requests through Trezor Connect.
-CONNECT_MODEL = "T2T1"
+# The Trezor Safe 3 has two revisions with different hardware: T2B1 and T3B1.
+MODELS = {
+    "T2T1": "Trezor Model T",
+    "T2B1": "Trezor Safe 3 (T2B1)",
+    "T3B1": "Trezor Safe 3 (T3B1)",
+    "T3T1": "Trezor Safe 5",
+}
+# The models for the requests through Trezor Connect.
+CONNECT_MODELS = ["T2T1", "T2B1"]
 
 
 def squeeze(text):
@@ -69,26 +75,28 @@ def main():
     for model, name in MODELS.items():
         results = json.load(open(directory / f"{model}.json"))
         firmware = next(iter(results.values())).get("firmware", "?")
-        print(f"\n{name} ({model}), firmware {firmware}, through the Python library of Trezor")
+        print(f"\n{name}, firmware {firmware}, through the Python library of Trezor")
         for request in requests:
             verdict, different = verdict_of(request, request["simulated"], results[request["name"]], True)
             failures += different
             print(f"  {request['name']:30} {verdict}")
 
     # The same requests through Trezor Connect. The driver of that route reads no screens.
-    connect = json.load(open(directory / f"connect-{CONNECT_MODEL}.json"))
-    print(f"\n{MODELS[CONNECT_MODEL]} ({CONNECT_MODEL}), through Trezor Connect {connect['connect']}")
-    expected = json.load(open(directory / f"{CONNECT_MODEL}.json"))
-    account = connect["account"]
-    print(f"  {'key of the account':30} public key {account.get('publicKey', account.get('error'))}")
-    for request in requests:
-        verdict, different = verdict_of(request, request["simulated"], connect["requests"][request["name"]], False)
-        # Trezor Connect must also give the bytes of the Python library, for a request with a known difference.
-        python, through = expected[request["name"]], connect["requests"][request["name"]]
-        if python.get("signatures") != through.get("signatures") or python.get("serialized_tx") != through.get("serialized_tx"):
-            verdict, different = "DIFFERENT: Trezor Connect and the Python library give different results", True
-        failures += different
-        print(f"  {request['name']:30} {verdict}")
+    for model in CONNECT_MODELS:
+        connect = json.load(open(directory / f"connect-{model}.json"))
+        print(f"\n{MODELS[model]}, through Trezor Connect {connect['connect']}")
+        expected = json.load(open(directory / f"{model}.json"))
+        account = connect["account"]
+        print(f"  {'key of the account':30} public key {account.get('publicKey', account.get('error'))}")
+        failures += "publicKey" not in account
+        for request in requests:
+            verdict, different = verdict_of(request, request["simulated"], connect["requests"][request["name"]], False)
+            # Trezor Connect must also give the bytes of the Python library, for a request with a known difference.
+            python, through = expected[request["name"]], connect["requests"][request["name"]]
+            if python.get("signatures") != through.get("signatures") or python.get("serialized_tx") != through.get("serialized_tx"):
+                verdict, different = "DIFFERENT: Trezor Connect and the Python library give different results", True
+            failures += different
+            print(f"  {request['name']:30} {verdict}")
 
     print(f"\n{failures} differences that are not known." if failures else "\nThe simulated device and the firmware agree.")
     sys.exit(1 if failures else 0)

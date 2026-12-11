@@ -23,9 +23,10 @@ Last update: 11 December 2026. Firmware 2.13.1. Trezor Connect 9.7.4, the versio
 | F4 | The device hides an output to its own account on chain 0 or 1, with an amount above zero. It shows each other output as a payment | Emulator check: the screens of 8 requests about change | Holds |
 | F5 | The device refuses a path with an index above 1000000, or with a chain other than 0 or 1 | Emulator check: 4 requests | Holds |
 | F6 | The screens have the recipient, the amount, the lock time, the total amount and the fee, in this order | Emulator check: the values on the screens | Holds |
-| F7 | The Trezor Model T, the Trezor Safe 3 and the Trezor Safe 5 give the same results | Emulator check: three models | Holds |
+| F7 | The Trezor Model T, the two revisions of the Trezor Safe 3 (T2B1 and T3B1) and the Trezor Safe 5 give the same results | Emulator check: four models. The Model T and the Safe 3 (T2B1) also through Trezor Connect | Holds |
 | F8 | The Trezor Model One and the Trezor Safe 7 give the same results | None. The Model One has a different firmware | Open |
 | F9 | Firmware 2.5.1 of the Model T is the first version that signs a version 5 transaction | One run on 11 December 2026: versions 2.5.1 to 2.11.0 give the same bytes for the sample, and versions 2.3.6 to 2.4.3 answer "Unsupported transaction version". The run is not in `run.sh` | Holds for the Model T |
+| F11 | Each firmware release of the Trezor Safe 3 signs a version 5 transaction | One run on 11 December 2026 with the first releases: 2.6.3, 2.6.4 and 2.9.0 for T2B1, and 2.8.3, 2.8.7 and 2.11.0 for T3B1. Each gives the same bytes for the sample. The run is not in `run.sh` | Holds |
 | F10 | A device behaves as its emulator | None. The emulator is the same firmware code with different drivers | Open: a person with a device |
 
 ## Trezor Connect
