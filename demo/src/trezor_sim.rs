@@ -441,6 +441,22 @@ pub(crate) mod tests {
         public_key(&key_at(&parse_path("a test", path).unwrap().indexes()).unwrap())
     }
 
+    /// The compressed public key and the chain code of the account m/44'/1'/account' of the device.
+    pub(crate) fn account_public_key(account: u32) -> ([u8; 33], [u8; 32]) {
+        let mut key = scalar(&MASTER_KEY).unwrap();
+        let mut chain_code = MASTER_CHAIN_CODE;
+        for index in [44 | HARDENED, 1 | HARDENED, account | HARDENED] {
+            let mut mac = HmacSha512::new_from_slice(&chain_code).unwrap();
+            mac.update(&[0]);
+            mac.update(&key.to_bytes());
+            mac.update(&index.to_be_bytes());
+            let out = mac.finalize().into_bytes();
+            key += scalar(&out[..32]).unwrap();
+            chain_code.copy_from_slice(&out[32..]);
+        }
+        (public_key(&key), chain_code)
+    }
+
     /// The result of the device for a request: the signatures and the transaction, or the error.
     pub(crate) fn sign_request(params: &str) -> Result<(Vec<String>, String), String> {
         sign(params).map(|result| (result.signatures, result.serialized_tx))

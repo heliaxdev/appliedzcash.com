@@ -83,8 +83,7 @@
           <p class="notice-title">Note</p>
           <p>
             The device is a simulation in the browser. Its seed is public: the BIP 39 phrase of 12 times the word
-            "all". Do not send funds to its addresses. A real Trezor needs Trezor Connect, and this site does not
-            load it. The screen is simpler than the screen of a real device.
+            "all". Do not send funds to its addresses. The screen is simpler than the screen of a real device.
           </p>
           <p>The demo sends no transaction. The coin of the sample PCZT is not on the chain.</p>
           <p>
@@ -93,11 +92,37 @@
             seed, the app refuses the signatures.
           </p>
         </div>
+        <div class="notice warning">
+          <p class="notice-title">Warning</p>
+          <p>
+            To use a real Trezor, clear "Use the simulated Trezor". The page then loads Trezor Connect from
+            <code>connect.trezor.io</code>, and Trezor Connect opens a window of Trezor. The servers of Trezor see
+            your IP address. With the simulated device, the page loads nothing from a different site.
+          </p>
+          <p>
+            No person tested this path with a device. See <a href="#checks">Checks</a> for the tests that exist.
+          </p>
+          <p>
+            The real device signs the sample PCZT with its own keys. The coin of the sample is not on the chain.
+            Thus, the signed transaction has no effect, and the demo does not send it.
+          </p>
+        </div>
 
         <div class="demo" id="hardware-demo">
           <div class="demo-head">
             <span class="demo-label">Demo</span>
             <p class="status" id="demo-status" role="status" data-state="loading">Wait</p>
+          </div>
+          <fieldset class="signers">
+            <legend>Device</legend>
+            <label><input type="checkbox" id="simulator-input" checked disabled /> Use the simulated Trezor</label>
+          </fieldset>
+          <div id="real-device" hidden>
+            <p>The sample PCZT must have the keys of your device. Connect the Trezor. Then read the key of its Testnet account.</p>
+            <div class="actions">
+              <button type="button" id="key-button" class="secondary">Read the key of the Trezor</button>
+            </div>
+            <p class="result" id="key-result" aria-live="polite"></p>
           </div>
           <label for="pczt-input">PCZT, hex</label>
           <textarea id="pczt-input" rows="5" spellcheck="false" disabled></textarea>
@@ -116,9 +141,12 @@
 
           <h3 id="step-device">2. The simulated device shows the request</h3>
           <dl class="values" id="device-values"></dl>
-          <div class="actions">
+          <div class="actions" id="simulator-actions">
             <button type="button" id="confirm-button" disabled>Confirm</button>
             <button type="button" id="cancel-button" class="secondary" disabled>Cancel</button>
+          </div>
+          <div class="actions" id="real-actions" hidden>
+            <button type="button" id="sign-button" disabled>Sign with the Trezor</button>
           </div>
           <p class="result" id="device-result" aria-live="polite"></p>
 
@@ -126,6 +154,45 @@
           <p class="result" id="finish-result" aria-live="polite"></p>
           <dl class="values" id="finish-values"></dl>
         </div>
+      </section>
+
+      <section id="hardware-signing-checks">
+        <h2 id="checks">Checks</h2>
+        <p>
+          A check sends 26 requests to the simulated device and to the emulator of the Trezor firmware. The emulator
+          is the firmware of a device as a program. The requests go to the emulator through the Python library of
+          Trezor, and through Trezor Connect 9.7.4.
+        </p>
+        <ul>
+          <li>
+            <strong>Same bytes.</strong> For each request that the two sign, the signature and the transaction of
+            the simulated device are the signature and the transaction of the firmware.
+          </li>
+          <li>
+            <strong>Same screens.</strong> The simulated device shows the values that the firmware shows: each
+            recipient, each amount, the total amount and the fee.
+          </li>
+          <li>
+            <strong>Models.</strong> The check has the Trezor Model T, the two revisions of the Trezor Safe 3 (T2B1
+            and T3B1) and the Trezor Safe 5, with firmware 2.13.1. It has no Trezor Model One and no Trezor Safe 7.
+          </li>
+          <li>
+            <strong>Firmware.</strong> Firmware 2.5.1 of the Trezor Model T is the first version that signs the
+            sample. Older versions refuse a version 5 transaction. The first firmware releases of the two revisions
+            of the Trezor Safe 3 sign the sample.
+          </li>
+          <li>
+            <strong>Open.</strong> No check uses a device, USB, or the window of Trezor Connect in a browser.
+          </li>
+        </ul>
+        <p>
+          The simulated device is simpler than the firmware in two cases. It refuses a request with the keys of two
+          accounts, where the firmware shows a warning and signs. It has no warning for a large fee.
+        </p>
+        <p>
+          The check and the list of each assumption are in the
+          <a href="https://github.com/heliaxdev/appliedzcash.com/tree/trezor-real-device/tools/trezor-emulator">source</a>.
+        </p>
       </section>
     </main>
     <footer>
