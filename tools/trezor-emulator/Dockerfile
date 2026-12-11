@@ -21,7 +21,7 @@ RUN case "$(uname -m)" in \
       x86_64) suffix=""; loader=/lib64/ld-linux-x86-64.so.2 ;; \
       *) echo "No emulator for $(uname -m)"; exit 1 ;; \
     esac \
-    && for model in T2T1 T3B1 T3T1; do \
+    && for model in T2T1 T2B1 T3B1 T3T1; do \
       curl -fsS -o "emu-$model" "https://data.trezor.io/dev/firmware/releases/emulators-new/$model/trezor-emu-core-$model-v$FIRMWARE$suffix" \
       && patchelf --set-interpreter "$loader" "emu-$model" \
       && chmod +x "emu-$model"; \
