@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="doc-kind" content="how-to" />
+    <title>How to sign a transparent PCZT with a Trezor | Applied Zcash</title>
+    <meta name="description" content="Make the request that a Trezor signs from a transparent PCZT. Verify the signatures of the device. Send the transaction on Testnet. Live demo. Experimental." />
+    <link rel="canonical" href="https://appliedzcash.com/patterns/offline-signing/how-to/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Applied Zcash" />
+    <meta property="og:title" content="Offline signing how-to: sign a transparent PCZT with a Trezor" />
+    <meta property="og:description" content="Make the request that a Trezor signs from a transparent PCZT. Verify the signatures of the device. Send the transaction on Testnet. Live demo. Experimental." />
+    <meta property="og:url" content="https://appliedzcash.com/patterns/offline-signing/how-to/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="https://appliedzcash.com/images/og/offline-signing-how-to.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Offline signing how-to. Applied Zcash." />
+    <meta name="twitter:image:alt" content="Offline signing how-to. Applied Zcash." />
+    <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1011" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="../../../images/mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../../../images/apple-touch-icon.png" />
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "How to sign a transparent PCZT with a Trezor", "description": "Make the request that a Trezor signs from a transparent PCZT. Verify the signatures of the device. Send the transaction on Testnet. Live demo. Experimental.", "url": "https://appliedzcash.com/patterns/offline-signing/how-to/", "inLanguage": "en", "about": {"@type": "Thing", "name": "Zcash", "sameAs": "https://en.wikipedia.org/wiki/Zcash"}, "isPartOf": {"@type": "WebSite", "name": "Applied Zcash", "url": "https://appliedzcash.com/"}, "image": "https://appliedzcash.com/images/og/offline-signing-how-to.png", "author": {"@type": "Organization", "name": "Applied Zcash", "url": "https://appliedzcash.com/"}, "publisher": {"@type": "Organization", "name": "Applied Zcash", "url": "https://appliedzcash.com/", "logo": "https://appliedzcash.com/images/apple-touch-icon.png", "sameAs": ["https://github.com/appliedzcash"]}, "license": "https://creativecommons.org/publicdomain/zero/1.0/"}</script>
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Patterns", "item": "https://appliedzcash.com/patterns/"}, {"@type": "ListItem", "position": 2, "name": "Offline signing", "item": "https://appliedzcash.com/patterns/offline-signing/"}, {"@type": "ListItem", "position": 3, "name": "How-to", "item": "https://appliedzcash.com/patterns/offline-signing/how-to/"}]}</script>
+    <link rel="preload" href="../../../fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../../../styles/main.css" />
+    <script type="module" src="../../../scripts/site.js"></script>
+    <script type="module" src="../../../scripts/hardware-signing.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Go to the content</a>
+    <header>
+      <a class="site-name" href="../../../"><svg class="mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.75" /><circle cx="15.25" cy="15.25" r="2.75" /></svg>Applied Zcash</a>
+      <nav><a href="../../../basics/">Basics</a> <a href="../../../patterns/">Patterns</a> <a href="../../../wishlist/">Wishlist</a> <a href="https://github.com/appliedzcash/appliedzcash.com">GitHub</a></nav>
+    </header>
+    <main id="main">
+      <nav aria-label="Breadcrumb">
+        <a href="../../">Patterns</a> / <a href="../">Offline signing</a> / <span aria-current="page">How-to</span>
+      </nav>
+      <nav class="topic-tabs" aria-label="Offline signing pages">
+        <a href="../">Explanation</a>
+        <a href="../tutorial/">Tutorial</a>
+        <a href="./" aria-current="page">How-to</a>
+        <a href="../reference/">Reference</a>
+      </nav>
+      <p class="kicker">How-to · Experimental</p>
+      <h1>How to sign a transparent PCZT with a Trezor</h1>
+      <p class="checked">Last checked: <time datetime="2026-12-14">14 December 2026</time>, with the emulator of Trezor firmware 2.13.1 and Trezor Connect 9.7.4.</p>
+      <div class="notice caution">
+        <p class="notice-title">Caution</p>
+        <p>
+          <a href="https://zips.z.cash/zip-0374">ZIP 374</a> is a Draft. Its fields and roles can change. The demo
+          uses the text of <a href="https://github.com/zcash/zips/blob/f61eb3e35802dfe8d71f73f20f6b200eb55d5596/zips/zip-0374.md">one commit</a> and the <code>pczt</code> crate, version 0.10.0.
+        </p>
+      </div>
+      <div class="notice warning">
+        <p class="notice-title">Warning</p>
+        <p>
+          This how-to is experimental. No person did the steps with a Trezor. The steps with the simulated Trezor
+          are tested, and one transaction of the demo is on Testnet. See <a href="#checks">Checks</a>. The
+          Experimental tag stays until a person did the steps with a device.
+        </p>
+      </div>
+
+      <p class="lede">
+        Sign a transparent PCZT with a Trezor, verify the signature in the app, and send the transaction on Testnet.
+        This is the use case "App builds, hardware wallet signs" of the <a href="../">explanation</a>.
+      </p>
+      <p>
+        A Trezor has transparent keys only, and it reads its own format. Thus, the app keeps the PCZT
+        (<a href="https://zips.z.cash/zip-0374">ZIP 374</a>) and makes a request in that format: the parameters of
+        <code>signTransaction</code> in Trezor Connect. The device has the Signer role for the transparent inputs.
+        The <a href="../tutorial/">tutorial</a> shows the fields of a PCZT before a Signer.
+      </p>
+
+      <h2 id="requirements">What you need</h2>
+      <ul>
+        <li>
+          A Trezor Model T (firmware 2.5.1 or later), a Trezor Safe 3 or a Trezor Safe 5, with the regular firmware.
+          The Bitcoin-only firmware has no Zcash.
+        </li>
+        <li>Chrome, Edge or Brave on a computer, and the device on USB.</li>
+        <li>No other app that uses the device. Close Trezor Suite.</li>
+        <li>An email address. Trezor Connect needs a contact address of the app.</li>
+        <li>No funds. A faucet gives the Testnet funds in step 3.</li>
+      </ul>
+      <p>With no device, use the simulated Trezor. See <a href="#no-device">With no device</a>.</p>
+
+      <h2 id="overview">What the app and the device do</h2>
+      <ol>
+        <li>The app makes the request from the PCZT. It refuses a PCZT that a Trezor cannot sign.</li>
+        <li>
+          The device receives the request only. It does not receive the PCZT. It shows each payment and the fee.
+          After the user confirms, it signs each input.
+        </li>
+        <li>
+          The app calculates the signature hash of each input from its PCZT
+          (<a href="https://zips.z.cash/zip-0244">ZIP 244</a>). It verifies each signature against that hash. Then
+          it makes the transaction.
+        </li>
+        <li>
+          The app sends the transaction to a Testnet server. Then it asks the server for the block of the
+          transaction.
+        </li>
+      </ol>
+      <p>
+        The user checks the payment on the screen of the device. The app checks the signatures against its own
+        PCZT. Thus, a changed request has no result: the user sees the change, or the app refuses the signatures.
+      </p>
+
+      <div class="notice warning">
+        <p class="notice-title">Warning</p>
+        <p>
+          The demo uses a real Trezor. The page loads Trezor Connect from <code>connect.trezor.io</code>, and
+          Trezor Connect opens a window of Trezor. The servers of Trezor see your IP address.
+        </p>
+        <p>
+          Trezor Connect needs a contact address of the app, and this site has none. Thus, you write your own
+          email address in the demo. Trezor Connect gives that address and the address of this page to Trezor.
+          The page does not keep the address. The page loads nothing from Trezor before you write the address.
+        </p>
+        <p>
+          No person tested this path with a device. See <a href="#checks">Checks</a> for the tests that exist.
+        </p>
+      </div>
+      <div class="notice warning">
+        <p class="notice-title">Warning</p>
+        <p>
+          The demo uses a coin on Testnet. After "Find the coins of the device", the page asks a Testnet server
+          for the coins of the device. The server sees your IP address and the first addresses of the device.
+        </p>
+        <p>
+          A device with no coin needs Testnet funds first. "Drip TAZ from faucet" opens the
+          <a href="https://faucet.testnet.valargroup.dev">Testnet faucet of Valar</a>, a different site. Write the address of the device
+          there. The faucet pays 0.125 TAZ to an address one time in 24 hours.
+        </p>
+        <p>
+          The app makes a PCZT that spends one coin of the device. It pays 100000 zatoshis to the next address of
+          the same device, with a fee of 10000 zatoshis. The change goes to a change address of the same device.
+          Thus, the funds stay with the device, less the fee.
+        </p>
+        <p>
+          After the app verified the signatures, "Send the transaction to Testnet" sends the transaction. A
+          transaction on the network is permanent. Use Testnet funds only: they have no value.
+        </p>
+      </div>
+      <div class="notice">
+        <p class="notice-title">Note</p>
+        <p>
+          To use the demo with no device, select "Use the simulated Trezor". That device is a simulation in the
+          browser. Its seed is public: the BIP 39 phrase of 12 times the word "all". Each person can spend the
+          coins at its addresses. The screen is simpler than the screen of a real device.
+        </p>
+        <p>
+          To use the demo with no network, clear "Use a coin on Testnet". The demo then has a sample PCZT, and
+          it sends no transaction. The coin of the sample is not on the chain. The sample has the consensus
+          branch ID of NU8, which is active on Testnet.
+        </p>
+        <p>
+          The simulated device signs for Testnet only, and for the keys of its own seed. The request step also
+          accepts a Mainnet PCZT, but the device refuses its request. For a PCZT with the keys of a different
+          seed, the app refuses the signatures.
+        </p>
+      </div>
+
+
+      <h2 id="demo">The demo</h2>
+      <p>Do the steps below in this demo. The demo starts with a real Trezor and a coin on Testnet.</p>
+      <div class="demo" id="hardware-demo">
+        <div class="demo-head">
+          <span class="demo-label">Demo</span>
+          <p class="status" id="demo-status" role="status" data-state="loading">Wait</p>
+        </div>
+        <fieldset class="signers">
+          <legend>Device</legend>
+          <label><input type="checkbox" id="simulator-input" disabled /> Use the simulated Trezor</label>
+        </fieldset>
+        <div id="real-device">
+          <label for="contact-input">Your email address, as the contact address for Trezor Connect</label>
+          <input type="email" id="contact-input" autocomplete="off" spellcheck="false" />
+          <p>The PCZT must have the keys of your device. Connect the Trezor. Then read the key of its Testnet account.</p>
+          <div class="actions">
+            <button type="button" id="key-button" class="secondary">Read the key of the Trezor</button>
+          </div>
+          <p class="result" id="key-result" aria-live="polite"></p>
+        </div>
+        <fieldset class="signers">
+          <legend>Coin</legend>
+          <label><input type="checkbox" id="live-input" checked disabled /> Use a coin on Testnet</label>
+        </fieldset>
+        <div id="live-coin">
+          <dl class="values" id="live-values"></dl>
+          <div class="actions">
+            <button type="button" id="coins-button" class="secondary" disabled>Find the coins of the device</button>
+            <a id="faucet-link" href="https://faucet.testnet.valargroup.dev" target="_blank" rel="noopener">Drip TAZ from faucet</a>
+          </div>
+          <p class="result" id="coins-result" aria-live="polite"></p>
+        </div>
+        <label for="pczt-input">PCZT, hex</label>
+        <textarea id="pczt-input" rows="5" spellcheck="false" disabled></textarea>
+        <div class="actions">
+          <button type="button" id="sample-button" class="secondary" disabled>Use the sample PCZT</button>
+        </div>
+
+        <h3 id="step-request">1. The app makes the request</h3>
+        <dl class="values" id="request-values"></dl>
+        <fieldset class="signers">
+          <legend>Between the app and the device</legend>
+          <label><input type="checkbox" id="change-input" disabled /> Change the request on the way to the device</label>
+        </fieldset>
+        <label for="request-params">Request that the device receives</label>
+        <textarea id="request-params" rows="8" spellcheck="false" readonly></textarea>
+
+        <h3 id="step-device">2. The Trezor shows the request</h3>
+        <dl class="values" id="device-values"></dl>
+        <div class="actions" id="simulator-actions" hidden>
+          <button type="button" id="confirm-button" disabled>Confirm</button>
+          <button type="button" id="cancel-button" class="secondary" disabled>Cancel</button>
+        </div>
+        <div class="actions" id="real-actions">
+          <button type="button" id="sign-button" disabled>Sign with the Trezor</button>
+        </div>
+        <p class="result" id="device-result" aria-live="polite"></p>
+
+        <h3 id="step-check">3. The app verifies the signatures</h3>
+        <p class="result" id="finish-result" aria-live="polite"></p>
+        <dl class="values" id="finish-values"></dl>
+
+        <div id="send-step">
+          <h3 id="step-send">4. The app sends the transaction</h3>
+          <div class="actions">
+            <button type="button" id="send-button" disabled>Send the transaction to Testnet</button>
+          </div>
+          <p class="result" id="send-result" aria-live="polite"></p>
+          <dl class="values" id="send-values"></dl>
+        </div>
+      </div>
+
+      <h2 id="contact">1. Write a contact address</h2>
+      <p>Write your email address in the first field of the demo. Then press Tab.</p>
+      <p>
+        <strong>Result:</strong> The page loads Trezor Connect. The demo shows no error below
+        "Read the key of the Trezor".
+      </p>
+
+      <h2 id="key">2. Read the key of the Trezor</h2>
+      <p>
+        Select "Read the key of the Trezor". Trezor Connect opens a window of Trezor. Select your device there, and
+        permit the read of the public key. If no window opens, permit pop-up windows for this site and try again.
+      </p>
+      <p>
+        <strong>Result:</strong> The demo shows "The page has the key of the account m/44'/1'/0' of the device."
+        The row "Address of the device" has a Testnet address. The address starts with <code>tm</code>.
+      </p>
+
+      <h2 id="funds">3. Get Testnet funds</h2>
+      <p>
+        Select "Drip TAZ from faucet". The faucet opens in a new tab. Write the address of the device there, and
+        select "Request 0.125 TAZ". Wait for a block: one or two minutes, and more when Testnet is slow.
+      </p>
+      <p><strong>Result:</strong> The faucet shows "Sent 0.125 TAZ" and a transaction ID.</p>
+
+      <h2 id="coin">4. Find the coin and make the PCZT</h2>
+      <p>Select "Find the coins of the device".</p>
+      <p>
+        <strong>Result:</strong> The demo shows "The PCZT spends the coin of 12500000 zatoshis at
+        m/44'/1'/0'/0/0. It pays the address at m/44'/1'/0'/0/1 of the same device." Step 1 of the demo has the
+        request: a payment of 100000 zatoshis, the change and a fee of 10000 zatoshis. If the demo shows that the
+        server has no coin, the block of the faucet is not there. Wait, and select the button again.
+      </p>
+
+      <h2 id="sign">5. Sign with the Trezor</h2>
+      <p>
+        Select "Sign with the Trezor". Trezor Connect opens its window again, for the permission to sign. Then the
+        device shows the transaction. Compare the screen of the device with step 1 of the demo. Then confirm on the
+        device.
+      </p>
+      <p>
+        <strong>Result:</strong> The device shows the payment address of step 1 of the demo, the amount 0.001 TAZ,
+        the total amount 0.0011 TAZ and the fee 0.0001 TAZ. It shows no second recipient, because the change goes
+        to the device.
+      </p>
+
+      <h2 id="verify">6. See the check of the app</h2>
+      <p>Read step 3 of the demo.</p>
+      <p>
+        <strong>Result:</strong> The demo shows "Each signature is correct for the PCZT of the app. The transaction
+        is complete. The app can send it." The last row is "The same bytes as the transaction of the app."
+      </p>
+
+      <h2 id="send">7. Send the transaction</h2>
+      <p>Select "Send the transaction to Testnet".</p>
+      <p>
+        <strong>Result:</strong> The demo shows "The server accepted the transaction. The app waits for a block."
+        and the txid. After a block, the demo shows "The transaction is in block … of Testnet." The app asks the
+        server for 15 minutes. When Testnet is slow, keep the txid and look for it in a Testnet explorer later.
+      </p>
+
+      <h2 id="changed">8. See a changed request</h2>
+      <p>
+        Select "Find the coins of the device" again, after the block. Then select "Change the request on the way to
+        the device" and "Sign with the Trezor". Confirm on the device.
+      </p>
+      <p>
+        <strong>Result:</strong> The device shows a different recipient from the payment address of step 1 of the
+        demo. The demo shows "The app refuses the signatures. The signature of input 0 is incorrect. The device
+        signed a different transaction." The button "Send the transaction to Testnet" stays off.
+      </p>
+
+      <h2 id="no-device">With no device</h2>
+      <p>
+        Select "Use the simulated Trezor". Do step 4. Then select "Confirm" in the place of step 5, and do steps 6
+        to 8. The simulated device needs no contact address, no key read and no faucet: its addresses have Testnet
+        coins.
+      </p>
+      <p>
+        To use the demo with no network also, clear "Use a coin on Testnet". The demo then has a sample PCZT, and
+        it sends no transaction.
+      </p>
+
+      <h2 id="checks">Checks</h2>
+      <p>
+        A check sends 27 requests to the simulated device and to the emulator of the Trezor firmware. The emulator
+        is the firmware of a device as a program. The requests go to the emulator through the Python library of
+        Trezor, and through Trezor Connect 9.7.4.
+      </p>
+      <ul>
+        <li>
+          <strong>Same bytes.</strong> For each request that the two sign, the signature and the transaction of
+          the simulated device are the signature and the transaction of the firmware.
+        </li>
+        <li>
+          <strong>Same screens.</strong> The simulated device shows the values that the firmware shows: each
+          recipient, each amount, the total amount and the fee.
+        </li>
+        <li>
+          <strong>Models.</strong> The check has the Trezor Model T, the two revisions of the Trezor Safe 3 (T2B1
+          and T3B1) and the Trezor Safe 5, with firmware 2.13.1. It has no Trezor Model One and no Trezor Safe 7.
+        </li>
+        <li>
+          <strong>Firmware.</strong> Firmware 2.5.1 of the Trezor Model T is the first version that signs the
+          sample. Older versions refuse a version 5 transaction. The first firmware releases of the two revisions
+          of the Trezor Safe 3 sign the sample.
+        </li>
+        <li>
+          <strong>Coin on Testnet.</strong> The PCZT of the app for a coin is the PCZT that the builder of the
+          pczt crate makes. A test in a browser sends the transaction to a stand-in for the server.
+        </li>
+        <li>
+          <strong>On the network.</strong> On 14 December 2026, a person sent one transaction of this page to
+          Testnet, with the simulated device. It is in block 4743954. Its txid is
+          <code>9ebf770902fa62deb8d252760e67237f6ff4d0a04f178420a4fe3a16c31ed36f</code>.
+        </li>
+        <li>
+          <strong>Open.</strong> No check uses a device, USB, or the window of Trezor Connect in a browser.
+        </li>
+      </ul>
+      <p>
+        The simulated device is simpler than the firmware in two cases. It refuses a request with the keys of two
+        accounts, where the firmware shows a warning and signs. It has no warning for a large fee.
+      </p>
+      <p>
+        The check and the list of each assumption are in the
+        <a href="https://github.com/appliedzcash/appliedzcash.com/tree/main/tools/trezor-emulator">source</a>.
+      </p>
+
+      <h2 id="result">What you did</h2>
+      <p>
+        The app made the request of a Trezor from its PCZT. The device signed what its screen showed. The app
+        verified the signature against its own PCZT before it sent the transaction. A request that changed on the
+        way to the device gave a signature that the app refused.
+      </p>
+      <a class="next-step" href="../reference/">
+        <span class="next-step-label">Next step: Reference</span>
+        <strong>Offline signing reference</strong>
+        <span>The roles of a PCZT and the work of each role, the cost and the limits.</span>
+      </a>
+      <p class="edit"><a href="https://github.com/appliedzcash/appliedzcash.com/blob/main/patterns/offline-signing/how-to/index.html">Change this page on GitHub</a></p>
+    </main>
+    <footer>
+      <p>
+        Applied Zcash is a community site. Anyone can propose a pattern. The
+        <a href="https://github.com/appliedzcash/appliedzcash.com">source</a> is on GitHub.
+      </p>
+      <p class="licenses">
+        Text: <a href="https://github.com/appliedzcash/appliedzcash.com/blob/main/LICENSE-CC0">CC0 1.0</a>. Code: <a href="https://github.com/appliedzcash/appliedzcash.com/blob/main/LICENSE">0BSD</a>. The demos include
+        crates under their own licenses: <a href="../../../wasm/notices.html">notices</a>.
+      </p>
+    </footer>
+  </body>
+</html>

@@ -41,6 +41,7 @@
       <nav class="topic-tabs" aria-label="Offline signing pages">
         <a href="./" aria-current="page">Explanation</a>
         <a href="tutorial/">Tutorial</a>
+        <a href="how-to/">How-to</a>
         <a href="reference/">Reference</a>
       </nav>
       <p class="kicker">Pattern · Draft spec</p>
@@ -76,7 +77,8 @@
         <li>
           <strong>App builds, hardware wallet signs.</strong> An app builds the PCZT. The hardware wallet receives it from
           the app. The wallet shows the outputs and signs. The
-          wallet must support the pool of each spend that it signs.
+          wallet must support the pool of each spend that it signs. The <a href="how-to/">how-to</a> has the steps
+          for a Trezor, which signs transparent spends only.
         </li>
         <li>
           <strong>FROST signers.</strong> A coordinator builds the PCZT and gives it to each member of a group. Each
@@ -103,6 +105,7 @@
       <ul>
         <li id="demo"><strong>Demo.</strong> The <a href="tutorial/">tutorial</a> has the demo: read a PCZT and see the role of each field. The demo has the part <a id="fields" href="tutorial/#fields">Fields</a>.</li>
         <li id="toy-example"><strong>Toy example.</strong> The <a href="tutorial/">tutorial</a> follows one transaction through five stages.</li>
+        <li id="how-to"><strong>How-to.</strong> The <a href="how-to/">how-to</a> signs a transparent PCZT with a Trezor and sends the transaction on Testnet. It is experimental.</li>
         <li id="trusted-for"><strong>You trust.</strong> The builder, for the data in the PCZT that the signer does not check. Each party that receives a PCZT can read its addresses and values. To compare all patterns, see <a href="../../basics/smart-contracts/#trust-matrix">Trust for each pattern</a>.</li>
         <li id="cost"><strong>Cost.</strong> The <a href="reference/#cost">reference</a> has the fee, the size and the time.</li>
         <li id="limits"><strong>Limits.</strong> The <a href="reference/#limits">reference</a> has the limits: trust, secrets, privacy and the draft status of ZIP 374.</li>
