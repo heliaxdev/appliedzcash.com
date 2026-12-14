@@ -65,9 +65,10 @@ The demo can spend a coin of the device on Testnet. It uses the lightwalletd ser
 | S1 | `GetAddressUtxos` gives each coin of the addresses, with the txid in the order of the transaction encoding | Script tests with fixed bytes. One read of the server on 14 December 2026: five coins of the address of the public test seed | Holds |
 | S2 | `GetLightdInfo` gives the consensus branch ID and the height of the tip | Script tests. One read on 14 December 2026: `42e13092` (NU8) | Holds |
 | S3 | The PCZT of the demo for a coin is the PCZT that the builder and the Updater of the pczt crate make | Rust tests: the same bytes | Holds |
-| S4 | Nodes accept a version 5 transaction with the branch ID of NU8 and a fee of 10000 zatoshis (ZIP 317, one input and two outputs) | `zcash_primitives` 0.32.0-pre.1 has version 5 as valid in NU8. No person sent a transaction of the demo | Open: the first send |
-| S5 | `SendTransaction` gives the code 0 for a transaction that the node accepted | Script tests with fixed bytes. Page test with a stand-in for the server | Open: the first send |
-| S6 | A block has the transaction in a short time | On Testnet, the tip moved by 104 blocks from 11 to 14 December 2026. Thus, a block can take an hour or more. The page waits 15 minutes | Open |
+| S4 | Nodes accept a version 5 transaction with the branch ID of NU8 and a fee of 10000 zatoshis (ZIP 317, one input and two outputs) | One send on 14 December 2026, with the simulated device on the page of the site: the transaction `9ebf770902fa62deb8d252760e67237f6ff4d0a04f178420a4fe3a16c31ed36f` is in block 4743954 of Testnet, with the bytes that the page showed | Holds |
+| S5 | `SendTransaction` gives the code 0 for a transaction that the node accepted. The text of the answer is the txid in quotes | Script tests with fixed bytes. Page test with a stand-in for the server. The send of S4 | Holds |
+| S6 | A block has the transaction in a short time | The send of S4: the block came during the wait of the page, 9 blocks after the tip that the PCZT used. From 11 to 14 December 2026 the tip moved by 104 blocks only. Thus, a block can also take an hour or more. The page waits 15 minutes | Holds on that day |
+| S7 | After the block, the server lists the new coins of the device and no longer lists the coin that the transaction spent | One read after the send of S4: the payment of 100000 zatoshis at `m/44'/1'/0'/0/1` and the change of 70870000 zatoshis at `m/44'/1'/0'/1/0` | Holds |
 
 ## Trezor Connect 9 and 10
 
