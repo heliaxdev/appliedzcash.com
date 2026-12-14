@@ -41,6 +41,7 @@
       <nav class="topic-tabs" aria-label="Offline signing pages">
         <a href="../">Explanation</a>
         <a href="../tutorial/">Tutorial</a>
+        <a href="../how-to/">How-to</a>
         <a href="./" aria-current="page">Reference</a>
       </nav>
       <p class="kicker">Reference</p>
@@ -113,6 +114,11 @@
         <li>
           <strong>Secrets.</strong> A signer must reject a PCZT that contains <code>dummy_ask</code> or
           <code>dummy_sk</code>. The demo shows only that <code>dummy_sk</code> is present.
+        </li>
+        <li>
+          <strong>Hardware wallets.</strong> A hardware wallet signs the pools that it has keys for. A Trezor has
+          transparent keys only, and it reads its own request format in the place of a PCZT. The
+          <a href="../how-to/">how-to</a> has the checks of the app for that case.
         </li>
         <li>
           <strong>Privacy.</strong> A PCZT contains more data than the final transaction. It can contain addresses,

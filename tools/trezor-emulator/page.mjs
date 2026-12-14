@@ -12,7 +12,7 @@ import { ENDPOINT, fields, frame } from "../../scripts/testnet.js";
 
 const { chromium } = createRequire(process.cwd() + "/")("playwright");
 const BASE = process.argv[2] ?? "http://127.0.0.1:8080";
-const PAGE = BASE + "/patterns/hardware-signing/";
+const PAGE = BASE + "/patterns/offline-signing/how-to/";
 const CONNECT = "https://connect.trezor.io/";
 // The account m/44'/1'/0' of the emulator with the phrase of 12 times "all", from Trezor Connect.
 const ACCOUNT = {
