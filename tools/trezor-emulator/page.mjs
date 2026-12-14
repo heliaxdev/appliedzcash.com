@@ -101,9 +101,11 @@ async function open({ failInit = false } = {}) {
   return { page, log };
 }
 
-// The user clears the box of the simulated device and writes a contact address.
-async function useRealDevice(page) {
-  await page.uncheck("#simulator-input");
+// The page starts with a real device and a coin on Testnet. These functions give the other states.
+const useSimulator = (page) => page.check("#simulator-input");
+const useSample = (page) => page.uncheck("#live-input");
+// The user of a real device writes a contact address.
+async function writeContact(page) {
   await page.fill("#contact-input", CONTACT);
   await page.locator("#contact-input").blur();
 }
@@ -113,6 +115,16 @@ const test = (name, run) => cases.push([name, run]);
 
 test("the simulated device: sign, changed request, cancel, and no request to a different site", async () => {
   const { page, log } = await open();
+  // The start: a real device and a coin on Testnet, an empty PCZT, and no request to a different site.
+  assert.equal(await page.isChecked("#simulator-input"), false);
+  assert.equal(await page.isChecked("#live-input"), true);
+  assert.equal(await page.inputValue("#pczt-input"), "");
+  assert.equal(await text(page, "#demo-status"), "Ready");
+  assert.equal(await page.isDisabled("#sign-button"), true);
+  assert.equal(await page.isDisabled("#coins-button"), true);
+  assert.deepEqual(log.external, []);
+  await useSimulator(page);
+  await useSample(page);
   assert.equal(await page.isVisible("#real-device"), false);
   assert.equal(await page.isVisible("#live-coin"), false);
   assert.equal(await page.isVisible("#send-step"), false);
@@ -133,8 +145,7 @@ test("the simulated device: sign, changed request, cancel, and no request to a d
 
 test("the real device with no contact address: the page says why, and loads nothing", async () => {
   const { page, log } = await open();
-  await page.uncheck("#simulator-input");
-  await until(page, "#key-result", "needs a contact address");
+  await useSample(page);
   assert.equal(await text(page, "#step-device"), "2. The Trezor shows the request");
   assert.equal(await page.isVisible("#confirm-button"), false);
   assert.equal(await page.isDisabled("#sign-button"), true);
@@ -144,7 +155,7 @@ test("the real device with no contact address: the page says why, and loads noth
   await page.click("#key-button");
   await until(page, "#key-result", "needs a contact address");
   assert.deepEqual(log.external, []);
-  await page.check("#simulator-input");
+  await useSimulator(page);
   await page.click("#confirm-button");
   assert.match(await text(page, "#finish-result"), /Each signature is correct/);
   assert.deepEqual(log.errors, []);
@@ -152,7 +163,8 @@ test("the real device with no contact address: the page says why, and loads noth
 
 test("the real device: key, sign, changed request, cancel", async () => {
   const { page, log } = await open();
-  await useRealDevice(page);
+  await useSample(page);
+  await writeContact(page);
   // The page loads Trezor Connect at once, before a press of a button.
   await page.waitForFunction(() => Boolean(window.TrezorConnect));
   assert.equal(log.scripts, 1);
@@ -187,7 +199,8 @@ test("the real device: key, sign, changed request, cancel", async () => {
 
 test("the real device after a failed start: the next press does not add the script again", async () => {
   const { page, log } = await open({ failInit: true });
-  await useRealDevice(page);
+  await useSample(page);
+  await writeContact(page);
   await until(page, "#key-result", "init failed");
   await page.click("#key-button");
   await until(page, "#key-result", "The sample PCZT now has its keys");
@@ -199,7 +212,7 @@ test("the real device after a failed start: the next press does not add the scri
 test("a coin on Testnet with the simulated device: find, sign, send, and the block", async () => {
   const { page, log } = await open();
   const server = await standInServer(page, FIRST_ADDRESS);
-  await page.check("#live-input");
+  await useSimulator(page);
   assert.match(await text(page, "#live-values"), new RegExp(FIRST_ADDRESS));
   assert.match(await text(page, "#live-values"), /seed of the simulated device is public/);
   assert.equal(await page.isDisabled("#send-button"), true);
@@ -241,9 +254,9 @@ test("a coin on Testnet with the simulated device: find, sign, send, and the blo
 test("a coin on Testnet with the real device: the key first, then the coin of the device", async () => {
   const { page, log } = await open();
   const server = await standInServer(page, SECOND_ADDRESS);
-  await page.check("#live-input");
-  await useRealDevice(page);
+  // The start of the page: no box to select.
   assert.match(await text(page, "#live-values"), /Read the key of the Trezor first/);
+  await writeContact(page);
   assert.equal(await page.isDisabled("#coins-button"), true);
   await page.click("#key-button");
   await until(page, "#key-result", "Find the coins of the device now");
@@ -263,7 +276,7 @@ test("a coin on Testnet with the real device: the key first, then the coin of th
 test("no coin on Testnet: the page shows the address for the funds", async () => {
   const { page } = await open();
   await standInServer(page, "tmNotAnAddressOfTheDevice");
-  await page.check("#live-input");
+  await useSimulator(page);
   await page.click("#coins-button");
   await until(page, "#coins-result", `Send 120000 zatoshis or more of Testnet funds to ${FIRST_ADDRESS}`);
   assert.equal(await page.isDisabled("#send-button"), true);

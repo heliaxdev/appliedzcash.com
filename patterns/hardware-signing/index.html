@@ -39,7 +39,7 @@
       <h1>Hardware signing</h1>
       <p class="lede">
         An app makes a transaction, and a hardware wallet signs it. Each side checks the other side. The demo
-        shows the two checks with a simulated Trezor.
+        shows the two checks with a Trezor and a coin on Testnet, or with a simulated Trezor.
       </p>
       <div class="notice warning">
         <p class="notice-title">Warning</p>
@@ -83,48 +83,26 @@
           different address in the request. The device shows that address. If the user confirms, the device signs
           a different transaction, and the app refuses the signature.
         </p>
-        <div class="notice">
-          <p class="notice-title">Note</p>
-          <p>
-            The device is a simulation in the browser. Its seed is public: the BIP 39 phrase of 12 times the word
-            "all". Each person can spend the coins at its addresses. The screen is simpler than the screen of a
-            real device.
-          </p>
-          <p>
-            With the sample PCZT, the demo sends no transaction. The coin of the sample is not on the chain. The
-            sample has the consensus branch ID of NU8, which is active on Testnet.
-          </p>
-          <p>
-            The simulated device signs for Testnet only, and for the keys of its own seed. The request step also
-            accepts a Mainnet PCZT, but the device refuses its request. For a PCZT with the keys of a different
-            seed, the app refuses the signatures.
-          </p>
-        </div>
         <div class="notice warning">
           <p class="notice-title">Warning</p>
           <p>
-            To use a real Trezor, clear "Use the simulated Trezor". The page then loads Trezor Connect from
-            <code>connect.trezor.io</code>, and Trezor Connect opens a window of Trezor. The servers of Trezor see
-            your IP address. With the simulated device, the page loads nothing from a different site.
-          </p>
-          <p>
-            No person tested this path with a device. See <a href="#checks">Checks</a> for the tests that exist.
+            The demo uses a real Trezor. The page loads Trezor Connect from <code>connect.trezor.io</code>, and
+            Trezor Connect opens a window of Trezor. The servers of Trezor see your IP address.
           </p>
           <p>
             Trezor Connect needs a contact address of the app, and this site has none. Thus, you write your own
             email address in the demo. Trezor Connect gives that address and the address of this page to Trezor.
-            The page does not keep the address.
+            The page does not keep the address. The page loads nothing from Trezor before you write the address.
           </p>
           <p>
-            The real device signs the sample PCZT with its own keys. The coin of the sample is not on the chain.
-            Thus, the signed transaction has no effect, and the demo does not send it.
+            No person tested this path with a device. See <a href="#checks">Checks</a> for the tests that exist.
           </p>
         </div>
         <div class="notice warning">
           <p class="notice-title">Warning</p>
           <p>
-            To move funds on Testnet, select "Use a coin on Testnet". The page then asks a Testnet server for the
-            coins of the device. The server sees your IP address and the first addresses of the device.
+            The demo uses a coin on Testnet. After "Find the coins of the device", the page asks a Testnet server
+            for the coins of the device. The server sees your IP address and the first addresses of the device.
           </p>
           <p>
             The app makes a PCZT that spends one coin of the device. It pays 100000 zatoshis to the next address of
@@ -136,6 +114,24 @@
             transaction on the network is permanent. Use Testnet funds only: they have no value.
           </p>
         </div>
+        <div class="notice">
+          <p class="notice-title">Note</p>
+          <p>
+            To use the demo with no device, select "Use the simulated Trezor". That device is a simulation in the
+            browser. Its seed is public: the BIP 39 phrase of 12 times the word "all". Each person can spend the
+            coins at its addresses. The screen is simpler than the screen of a real device.
+          </p>
+          <p>
+            To use the demo with no network, clear "Use a coin on Testnet". The demo then has a sample PCZT, and
+            it sends no transaction. The coin of the sample is not on the chain. The sample has the consensus
+            branch ID of NU8, which is active on Testnet.
+          </p>
+          <p>
+            The simulated device signs for Testnet only, and for the keys of its own seed. The request step also
+            accepts a Mainnet PCZT, but the device refuses its request. For a PCZT with the keys of a different
+            seed, the app refuses the signatures.
+          </p>
+        </div>
 
         <h2 id="demo">Demo</h2>
         <div class="demo" id="hardware-demo">
@@ -145,9 +141,9 @@
           </div>
           <fieldset class="signers">
             <legend>Device</legend>
-            <label><input type="checkbox" id="simulator-input" checked disabled /> Use the simulated Trezor</label>
+            <label><input type="checkbox" id="simulator-input" disabled /> Use the simulated Trezor</label>
           </fieldset>
-          <div id="real-device" hidden>
+          <div id="real-device">
             <label for="contact-input">Your email address, as the contact address for Trezor Connect</label>
             <input type="email" id="contact-input" autocomplete="off" spellcheck="false" />
             <p>The PCZT must have the keys of your device. Connect the Trezor. Then read the key of its Testnet account.</p>
@@ -158,9 +154,9 @@
           </div>
           <fieldset class="signers">
             <legend>Coin</legend>
-            <label><input type="checkbox" id="live-input" disabled /> Use a coin on Testnet</label>
+            <label><input type="checkbox" id="live-input" checked disabled /> Use a coin on Testnet</label>
           </fieldset>
-          <div id="live-coin" hidden>
+          <div id="live-coin">
             <dl class="values" id="live-values"></dl>
             <div class="actions">
               <button type="button" id="coins-button" class="secondary" disabled>Find the coins of the device</button>
@@ -182,13 +178,13 @@
           <label for="request-params">Request that the device receives</label>
           <textarea id="request-params" rows="8" spellcheck="false" readonly></textarea>
 
-          <h3 id="step-device">2. The simulated device shows the request</h3>
+          <h3 id="step-device">2. The Trezor shows the request</h3>
           <dl class="values" id="device-values"></dl>
-          <div class="actions" id="simulator-actions">
+          <div class="actions" id="simulator-actions" hidden>
             <button type="button" id="confirm-button" disabled>Confirm</button>
             <button type="button" id="cancel-button" class="secondary" disabled>Cancel</button>
           </div>
-          <div class="actions" id="real-actions" hidden>
+          <div class="actions" id="real-actions">
             <button type="button" id="sign-button" disabled>Sign with the Trezor</button>
           </div>
           <p class="result" id="device-result" aria-live="polite"></p>
@@ -197,7 +193,7 @@
           <p class="result" id="finish-result" aria-live="polite"></p>
           <dl class="values" id="finish-values"></dl>
 
-          <div id="send-step" hidden>
+          <div id="send-step">
             <h3 id="step-send">4. The app sends the transaction</h3>
             <div class="actions">
               <button type="button" id="send-button" disabled>Send the transaction to Testnet</button>

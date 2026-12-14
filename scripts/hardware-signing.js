@@ -134,8 +134,10 @@ try {
   const live = () => liveInput.checked;
   // The key of the account of the device in use. A real device gives it after a press of a button.
   const account = () => (simulated() ? simulatedAccount : realAccount);
+  // The PCZT for the box: the PCZT for the coin on Testnet, or the sample. With "Use a coin on
+  // Testnet", the box is empty until the app has a coin.
   const samplePczt = () => {
-    if (live() && livePczt) return livePczt;
+    if (live()) return livePczt ?? "";
     return !simulated() && realAccount ? demo.trezor_sample_pczt_for_account(realAccount.publicKey, realAccount.chainCode) : demo.trezor_sample_pczt();
   };
 
@@ -161,6 +163,14 @@ try {
     clearDevice();
     deviceParams = null;
     let request;
+    // An empty box is the state before the app has a coin. It is not an error.
+    if (pcztInput.value.trim() === "") {
+      bytes = null;
+      requestValues.replaceChildren();
+      requestParams.value = "";
+      setStatus(status);
+      return;
+    }
     try {
       bytes = pcztBytes();
       request = demo.trezor_request(bytes);
@@ -425,7 +435,7 @@ try {
   pcztInput.addEventListener("input", update);
   changeInput.addEventListener("change", update);
 
-  pcztInput.value = demo.trezor_sample_pczt();
+  pcztInput.value = samplePczt();
   pcztInput.disabled = sampleButton.disabled = changeInput.disabled = simulatorInput.disabled = liveInput.disabled = false;
   showMode();
   update();
