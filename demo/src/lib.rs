@@ -23,7 +23,7 @@ mod memo_stones;
 
 pub use bound_notes::{genesis_rho, stamp, Stamp};
 pub use customer_addresses::{customer_addresses, find_customer, CustomerAddresses};
-pub use hardware_signing::{finish_with_trezor_signatures, trezor_request, trezor_sample_pczt, trezor_sample_pczt_for_account, TrezorFinish, TrezorRequest};
+pub use hardware_signing::{finish_with_trezor_signatures, trezor_request, trezor_account_addresses, trezor_payment_pczt, trezor_sample_pczt, trezor_sample_pczt_for_account, TrezorFinish, TrezorRequest};
 pub use inspect::{inspect, Inspection};
 pub use memo::{memo_hex, memo_text, MemoView};
 pub use offline_signing::{read_pczt, PcztReading};
@@ -32,7 +32,7 @@ pub use pairing::{pair, Bundle};
 pub use payment_link::{batch_payment_link, payment_link, PaymentLink};
 pub use scan::{block_actions, scan_block, BlockScan};
 pub use threshold::{threshold, Threshold};
-pub use trezor_sim::{trezor_sim_changed_address, trezor_sim_screen, trezor_sim_sign, TrezorSimScreen, TrezorSimSignatures};
+pub use trezor_sim::{trezor_sim_account, trezor_sim_changed_address, trezor_sim_screen, trezor_sim_sign, TrezorSimAccount, TrezorSimScreen, TrezorSimSignatures};
 pub use tx_notes::{decrypt_tx, TxScan};
 pub use txid::{tx_digests, tx_id, txid_sample, TxDigests};
 pub use verified_address::{verified_record, VerifiedRecord};

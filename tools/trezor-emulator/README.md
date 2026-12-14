@@ -20,7 +20,7 @@ The check needs Docker, Node.js and Python 3. The first run downloads the emulat
 
 ## The page test
 
-`page.mjs` tests the page in a browser: the simulated device, and the real device path with a stand-in for Trezor Connect. It needs Playwright, which is not a part of this repository. Start a local server at the repository root. Then run the test from a folder that has Playwright:
+`page.mjs` tests the page in a browser: the simulated device, the real device path with a stand-in for Trezor Connect, and a coin on Testnet with a stand-in for the Testnet server. No test sends a transaction to the network. It needs Playwright, which is not a part of this repository. Start a local server at the repository root. Then run the test from a folder that has Playwright:
 
 ```bash
 node /path/to/tools/trezor-emulator/page.mjs http://127.0.0.1:8080

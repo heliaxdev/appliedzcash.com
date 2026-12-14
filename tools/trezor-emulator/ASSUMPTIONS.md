@@ -43,7 +43,7 @@ Last update: 14 December 2026. Firmware 2.13.1. Trezor Connect 9.7.4, the versio
 | C8 | `getPublicKey` with the path `m/44'/1'/0'` and the coin `taz` gives `publicKey` and `chainCode` as hex | Emulator check through Trezor Connect: the key of the account. Rust tests: that key gives the sample PCZT | Holds |
 | C9 | Trezor Connect does not send the transaction to the network | Source: `push` is false if the request has no `push`. The page test compares the fields of the call | Holds |
 | C10 | The script at `connect.trezor.io/9/trezor-connect.js` has the same behaviour as the npm package of the same version | Partly: a review read the served script. The script loads more code from Trezor in a window, which no check reads | Open |
-| C11 | `init` accepts `lazyLoad` and a manifest with `email`, `appUrl` and `appName`, in the browser | Emulator check through Trezor Connect for Node.js only | Open in the browser |
+| C11 | `init` accepts `lazyLoad` and a manifest with `email`, `appUrl` and `appName`, in the browser. The email address is the address that the user writes in the demo | Emulator check through Trezor Connect for Node.js only | Open in the browser |
 | C12 | The Trezor window opens after the press of a button | The page loads Trezor Connect before the press. A test browser does not block a window | Open: a person |
 | C13 | Trezor Connect keeps one passphrase session between the key call and the signing call | None | Open |
 | C14 | The Trezor window can use WebUSB, or the bridge of Trezor Suite on `127.0.0.1` | None. The emulator check uses UDP. Recent Chrome asks the user before a public page may call `127.0.0.1` | Open: a person |
@@ -55,6 +55,19 @@ Last update: 14 December 2026. Firmware 2.13.1. Trezor Connect 9.7.4, the versio
 |---|---|---|---|
 | A1 | The signature hash of the app is the hash that Zcash nodes calculate | Rust tests: six test vectors of ZIP 244, and the hash of the Signer of the pczt crate. The transaction of one firmware test is on Testnet at height 1856258 with the bytes that the simulated device makes (txid `c5309bd6a18f6bf374918b1c96e872af02e80d678c53d37547de03048ace79bf`, fetched on 11 December 2026) | Holds |
 | A2 | The child keys that the app makes from the key of the account are the keys of the device | Rust tests. The key of the account from the emulator gives the sample PCZT | Holds |
+
+## The Testnet server
+
+The demo can spend a coin of the device on Testnet. It uses the lightwalletd server of the site (`scripts/testnet.js`).
+
+| # | Assumption | Check | Status |
+|---|---|---|---|
+| S1 | `GetAddressUtxos` gives each coin of the addresses, with the txid in the order of the transaction encoding | Script tests with fixed bytes. One read of the server on 14 December 2026: five coins of the address of the public test seed | Holds |
+| S2 | `GetLightdInfo` gives the consensus branch ID and the height of the tip | Script tests. One read on 14 December 2026: `42e13092` (NU8) | Holds |
+| S3 | The PCZT of the demo for a coin is the PCZT that the builder and the Updater of the pczt crate make | Rust tests: the same bytes | Holds |
+| S4 | Nodes accept a version 5 transaction with the branch ID of NU8 and a fee of 10000 zatoshis (ZIP 317, one input and two outputs) | `zcash_primitives` 0.32.0-pre.1 has version 5 as valid in NU8. No person sent a transaction of the demo | Open: the first send |
+| S5 | `SendTransaction` gives the code 0 for a transaction that the node accepted | Script tests with fixed bytes. Page test with a stand-in for the server | Open: the first send |
+| S6 | A block has the transaction in a short time | On Testnet, the tip moved by 104 blocks from 11 to 14 December 2026. Thus, a block can take an hour or more. The page waits 15 minutes | Open |
 
 ## Trezor Connect 9 and 10
 

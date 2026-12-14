@@ -150,6 +150,38 @@ pub fn trezor_sim_changed_address() -> String {
     address_at(CHANGED_ADDRESS_PATH).expect("the path is a valid path of the device")
 }
 
+/// The key of the account m/44'/1'/0' of the simulated device, in the form of the result of
+/// `getPublicKey` in Trezor Connect: the compressed public key and the chain code, as hex.
+#[wasm_bindgen(getter_with_clone)]
+pub struct TrezorSimAccount {
+    pub public_key: String,
+    pub chain_code: String,
+}
+
+/// The key of the account m/44'/1'/0' of the simulated device. An app makes the addresses of the
+/// device from this key.
+#[wasm_bindgen]
+pub fn trezor_sim_account() -> TrezorSimAccount {
+    let (key, chain_code) = account_public_key(0);
+    TrezorSimAccount { public_key: hex::encode(key), chain_code: hex::encode(chain_code) }
+}
+
+/// The compressed public key and the chain code of the account m/44'/1'/account' of the device.
+pub(crate) fn account_public_key(account: u32) -> ([u8; 33], [u8; 32]) {
+    let mut key = scalar(&MASTER_KEY).expect("the master key is a valid scalar");
+    let mut chain_code = MASTER_CHAIN_CODE;
+    for index in [44 | HARDENED, 1 | HARDENED, account | HARDENED] {
+        let mut mac = HmacSha512::new_from_slice(&chain_code).expect("HMAC accepts a key of each length");
+        mac.update(&[0]);
+        mac.update(&key.to_bytes());
+        mac.update(&index.to_be_bytes());
+        let out = mac.finalize().into_bytes();
+        key += scalar(&out[..32]).expect("the keys of the public phrase are valid");
+        chain_code.copy_from_slice(&out[32..]);
+    }
+    (public_key(&key), chain_code)
+}
+
 /// The address of the simulated device at a path, for example m/44'/1'/0'/0/1.
 fn address_at(path: &str) -> Result<String, String> {
     let path = parse_path("the address", path)?;
@@ -439,22 +471,6 @@ pub(crate) mod tests {
     /// The compressed public key of the device at a path.
     pub(crate) fn public_key_at(path: &str) -> [u8; 33] {
         public_key(&key_at(&parse_path("a test", path).unwrap().indexes()).unwrap())
-    }
-
-    /// The compressed public key and the chain code of the account m/44'/1'/account' of the device.
-    pub(crate) fn account_public_key(account: u32) -> ([u8; 33], [u8; 32]) {
-        let mut key = scalar(&MASTER_KEY).unwrap();
-        let mut chain_code = MASTER_CHAIN_CODE;
-        for index in [44 | HARDENED, 1 | HARDENED, account | HARDENED] {
-            let mut mac = HmacSha512::new_from_slice(&chain_code).unwrap();
-            mac.update(&[0]);
-            mac.update(&key.to_bytes());
-            mac.update(&index.to_be_bytes());
-            let out = mac.finalize().into_bytes();
-            key += scalar(&out[..32]).unwrap();
-            chain_code.copy_from_slice(&out[32..]);
-        }
-        (public_key(&key), chain_code)
     }
 
     /// The result of the device for a request: the signatures and the transaction, or the error.

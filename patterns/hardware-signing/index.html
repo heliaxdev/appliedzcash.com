@@ -57,7 +57,7 @@
           with transparent inputs only. A Trezor has transparent keys only, and it reads its own format. Thus, the app
           makes a request in that format: the parameters of <code>signTransaction</code> in Trezor Connect.
         </p>
-        <p>The demo has three steps:</p>
+        <p>The demo has three steps, and a fourth step for a coin on Testnet:</p>
         <ol>
           <li>The app makes the request from the PCZT. It refuses a PCZT that a Trezor cannot sign.</li>
           <li>
@@ -68,6 +68,10 @@
             The app calculates the signature hash of each input from its PCZT
             (<a href="https://zips.z.cash/zip-0244">ZIP 244</a>). It verifies each signature against that hash. Then
             it makes the transaction.
+          </li>
+          <li>
+            For a coin on Testnet, the app sends the transaction to a Testnet server. Then it asks the server for
+            the block of the transaction.
           </li>
         </ol>
         <p>
@@ -83,11 +87,12 @@
           <p class="notice-title">Note</p>
           <p>
             The device is a simulation in the browser. Its seed is public: the BIP 39 phrase of 12 times the word
-            "all". Do not send funds to its addresses. The screen is simpler than the screen of a real device.
+            "all". Each person can spend the coins at its addresses. The screen is simpler than the screen of a
+            real device.
           </p>
           <p>
-            The demo sends no transaction. The coin of the sample PCZT is not on the chain. The sample has the
-            consensus branch ID of NU8, which is active on Testnet.
+            With the sample PCZT, the demo sends no transaction. The coin of the sample is not on the chain. The
+            sample has the consensus branch ID of NU8, which is active on Testnet.
           </p>
           <p>
             The simulated device signs for Testnet only, and for the keys of its own seed. The request step also
@@ -106,8 +111,29 @@
             No person tested this path with a device. See <a href="#checks">Checks</a> for the tests that exist.
           </p>
           <p>
+            Trezor Connect needs a contact address of the app, and this site has none. Thus, you write your own
+            email address in the demo. Trezor Connect gives that address and the address of this page to Trezor.
+            The page does not keep the address.
+          </p>
+          <p>
             The real device signs the sample PCZT with its own keys. The coin of the sample is not on the chain.
             Thus, the signed transaction has no effect, and the demo does not send it.
+          </p>
+        </div>
+        <div class="notice warning">
+          <p class="notice-title">Warning</p>
+          <p>
+            To move funds on Testnet, select "Use a coin on Testnet". The page then asks a Testnet server for the
+            coins of the device. The server sees your IP address and the first addresses of the device.
+          </p>
+          <p>
+            The app makes a PCZT that spends one coin of the device. It pays 100000 zatoshis to the next address of
+            the same device, with a fee of 10000 zatoshis. The change goes to a change address of the same device.
+            Thus, the funds stay with the device, less the fee.
+          </p>
+          <p>
+            After the app verified the signatures, "Send the transaction to Testnet" sends the transaction. A
+            transaction on the network is permanent. Use Testnet funds only: they have no value.
           </p>
         </div>
 
@@ -121,11 +147,24 @@
             <label><input type="checkbox" id="simulator-input" checked disabled /> Use the simulated Trezor</label>
           </fieldset>
           <div id="real-device" hidden>
-            <p>The sample PCZT must have the keys of your device. Connect the Trezor. Then read the key of its Testnet account.</p>
+            <label for="contact-input">Your email address, as the contact address for Trezor Connect</label>
+            <input type="email" id="contact-input" autocomplete="off" spellcheck="false" />
+            <p>The PCZT must have the keys of your device. Connect the Trezor. Then read the key of its Testnet account.</p>
             <div class="actions">
               <button type="button" id="key-button" class="secondary">Read the key of the Trezor</button>
             </div>
             <p class="result" id="key-result" aria-live="polite"></p>
+          </div>
+          <fieldset class="signers">
+            <legend>Coin</legend>
+            <label><input type="checkbox" id="live-input" disabled /> Use a coin on Testnet</label>
+          </fieldset>
+          <div id="live-coin" hidden>
+            <dl class="values" id="live-values"></dl>
+            <div class="actions">
+              <button type="button" id="coins-button" class="secondary" disabled>Find the coins of the device</button>
+            </div>
+            <p class="result" id="coins-result" aria-live="polite"></p>
           </div>
           <label for="pczt-input">PCZT, hex</label>
           <textarea id="pczt-input" rows="5" spellcheck="false" disabled></textarea>
@@ -156,6 +195,15 @@
           <h3 id="step-check">3. The app verifies the signatures</h3>
           <p class="result" id="finish-result" aria-live="polite"></p>
           <dl class="values" id="finish-values"></dl>
+
+          <div id="send-step" hidden>
+            <h3 id="step-send">4. The app sends the transaction</h3>
+            <div class="actions">
+              <button type="button" id="send-button" disabled>Send the transaction to Testnet</button>
+            </div>
+            <p class="result" id="send-result" aria-live="polite"></p>
+            <dl class="values" id="send-values"></dl>
+          </div>
         </div>
       </section>
 
@@ -185,7 +233,12 @@
             of the Trezor Safe 3 sign the sample.
           </li>
           <li>
-            <strong>Open.</strong> No check uses a device, USB, or the window of Trezor Connect in a browser.
+            <strong>Coin on Testnet.</strong> The PCZT of the app for a coin is the PCZT that the builder of the
+            pczt crate makes. A test in a browser sends the transaction to a stand-in for the server.
+          </li>
+          <li>
+            <strong>Open.</strong> No check uses a device, USB, or the window of Trezor Connect in a browser. No
+            person sent a transaction of the demo to Testnet.
           </li>
         </ul>
         <p>

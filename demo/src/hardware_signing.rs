@@ -49,33 +49,30 @@ const HARDENED: u32 = 0x8000_0000;
 mod mirror {
     use std::collections::BTreeMap;
 
-    use serde::Deserialize;
+    use serde::{Deserialize, Serialize};
     use serde_with::serde_as;
 
-    #[derive(Deserialize)]
-    #[cfg_attr(test, derive(serde::Serialize))]
+    #[derive(Deserialize, Serialize)]
     #[allow(dead_code)]
     pub(super) struct Global {
         tx_version: u32,
         version_group_id: u32,
-        consensus_branch_id: u32,
+        pub(super) consensus_branch_id: u32,
         fallback_lock_time: Option<u32>,
-        expiry_height: u32,
+        pub(super) expiry_height: u32,
         coin_type: u32,
         tx_modifiable: u8,
         proprietary: BTreeMap<String, Vec<u8>>,
     }
 
-    #[derive(Clone, Debug, PartialEq, Deserialize)]
-    #[cfg_attr(test, derive(serde::Serialize))]
+    #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
     pub(super) struct Derivation {
         pub(super) seed_fingerprint: [u8; 32],
         pub(super) derivation_path: Vec<u32>,
     }
 
     #[serde_as]
-    #[derive(Deserialize)]
-    #[cfg_attr(test, derive(serde::Serialize))]
+    #[derive(Deserialize, Serialize)]
     #[allow(dead_code)]
     pub(super) struct Input {
         pub(super) prevout_txid: [u8; 32],
@@ -100,8 +97,7 @@ mod mirror {
     }
 
     #[serde_as]
-    #[derive(Deserialize)]
-    #[cfg_attr(test, derive(serde::Serialize))]
+    #[derive(Deserialize, Serialize)]
     #[allow(dead_code)]
     pub(super) struct Output {
         pub(super) value: u64,
@@ -113,8 +109,7 @@ mod mirror {
         pub(super) proprietary: BTreeMap<String, Vec<u8>>,
     }
 
-    #[derive(Default, Deserialize)]
-    #[cfg_attr(test, derive(serde::Serialize))]
+    #[derive(Default, Deserialize, Serialize)]
     pub(super) struct Bundle {
         pub(super) inputs: Vec<Input>,
         pub(super) outputs: Vec<Output>,
@@ -301,25 +296,155 @@ const SAMPLE_CHANGE_KEY: &str = "02f015dc890796a0af8f31bfb2dd8cc3404662d2c289ffa
 const SAMPLE_FINGERPRINT: &str = "dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f07";
 
 fn sample_for_account(public_key: &str, chain_code: &str) -> Result<String, String> {
+    let (account, chain_code) = account_key(public_key, chain_code)?;
+    let mut sample = SAMPLE_PCZT.to_string();
+    // Each key and each hash has a fixed length in the PCZT encoding. Thus, new hex in the place
+    // of old hex gives a valid PCZT.
+    for (old, chain, index) in [(SAMPLE_COIN_KEY, 0, 0), (SAMPLE_CHANGE_KEY, 1, 0)] {
+        let new = key_of_account(&account, &chain_code, chain, index)?;
+        let old_bytes = hex::decode(old).expect("the constant is hex");
+        sample = sample.replace(old, &hex::encode(new));
+        sample = sample.replace(&hex::encode(hash160(&old_bytes)), &hex::encode(hash160(&new)));
+    }
+    Ok(sample.replace(SAMPLE_FINGERPRINT, &"00".repeat(32)))
+}
+
+/// The amount of the payment of a Testnet PCZT, in zatoshis.
+const PAYMENT: u64 = 100_000;
+
+/// The fee of a Testnet PCZT, in zatoshis: the conventional fee of ZIP 317 for a transparent
+/// transaction with one input and two outputs.
+const PAYMENT_FEE: u64 = 10_000;
+
+/// The smallest change of a Testnet PCZT, in zatoshis.
+const SMALLEST_CHANGE: u64 = 10_000;
+
+/// The key of an account as text: the public key and the chain code.
+fn account_key(public_key: &str, chain_code: &str) -> Result<(k256::PublicKey, [u8; 32]), String> {
     const KEY_ERROR: &str = "The public key of the account is not the hex of a compressed secp256k1 key.";
     let key: [u8; 33] = hex::decode(public_key).ok().and_then(|bytes| bytes.try_into().ok()).ok_or(KEY_ERROR)?;
     let chain_code: [u8; 32] = hex::decode(chain_code)
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or("The chain code of the account is not the hex of 32 bytes.")?;
-    let account = k256::PublicKey::from_sec1_bytes(&key).map_err(|_| KEY_ERROR)?;
-    let mut sample = SAMPLE_PCZT.to_string();
-    // Each key and each hash has a fixed length in the PCZT encoding. Thus, new hex in the place
-    // of old hex gives a valid PCZT.
-    for (old, chain, index) in [(SAMPLE_COIN_KEY, 0, 0), (SAMPLE_CHANGE_KEY, 1, 0)] {
-        let (chain_key, chain_chain_code) = child_public_key(&account, &chain_code, chain)?;
-        let (new, _) = child_public_key(&chain_key, &chain_chain_code, index)?;
-        let new: [u8; 33] = k256::EncodedPoint::from(new).compress().as_bytes().try_into().expect("a compressed point has 33 bytes");
-        let old_bytes = hex::decode(old).expect("the constant is hex");
-        sample = sample.replace(old, &hex::encode(new));
-        sample = sample.replace(&hex::encode(hash160(&old_bytes)), &hex::encode(hash160(&new)));
+    Ok((k256::PublicKey::from_sec1_bytes(&key).map_err(|_| KEY_ERROR)?, chain_code))
+}
+
+/// The compressed public key of an account at chain/index.
+fn key_of_account(account: &k256::PublicKey, chain_code: &[u8; 32], chain: u32, index: u32) -> Result<[u8; 33], String> {
+    let (chain_key, chain_chain_code) = child_public_key(account, chain_code, chain)?;
+    let (key, _) = child_public_key(&chain_key, &chain_chain_code, index)?;
+    Ok(k256::EncodedPoint::from(key).compress().as_bytes().try_into().expect("a compressed point has 33 bytes"))
+}
+
+/// The Testnet P2PKH address of a public key.
+fn testnet_address(key: &[u8; 33]) -> String {
+    ZcashAddress::from_transparent_p2pkh(NetworkType::Test, hash160(key)).encode()
+}
+
+/// The first Testnet addresses of an account: `count` addresses of chain 0 (m/44'/1'/0'/0/i),
+/// then `count` addresses of chain 1 (m/44'/1'/0'/1/i). An app looks for the coins of a device
+/// at these addresses. `public_key` and `chain_code` are the key of the account m/44'/1'/0'.
+#[wasm_bindgen]
+pub fn trezor_account_addresses(public_key: &str, chain_code: &str, count: u32) -> Result<Vec<String>, JsError> {
+    account_addresses(public_key, chain_code, count).map_err(|error| JsError::new(&error))
+}
+
+fn account_addresses(public_key: &str, chain_code: &str, count: u32) -> Result<Vec<String>, String> {
+    let (account, chain_code) = account_key(public_key, chain_code)?;
+    let mut addresses = Vec::new();
+    for chain in 0..2 {
+        for index in 0..count {
+            addresses.push(testnet_address(&key_of_account(&account, &chain_code, chain, index)?));
+        }
     }
-    Ok(sample.replace(SAMPLE_FINGERPRINT, &"00".repeat(32)))
+    Ok(addresses)
+}
+
+/// A PCZT that spends one coin of an account on Testnet, as hex. The coin is at
+/// m/44'/1'/0'/`coin_chain`/`coin_index`. `coin_txid` is the txid of the coin as explorers show
+/// it, `coin_output` is the index of its output, and `coin_value` is its value in zatoshis.
+///
+/// The PCZT pays 100,000 zatoshis to the address of the same account at m/44'/1'/0'/0/`pay_index`.
+/// The fee is 10,000 zatoshis. The change goes to m/44'/1'/0'/1/0. `branch_id` and `expiry` are
+/// the consensus branch ID and the expiry height, which an app reads from a Testnet server.
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn trezor_payment_pczt(
+    public_key: &str,
+    chain_code: &str,
+    coin_chain: u32,
+    coin_index: u32,
+    coin_txid: &str,
+    coin_output: u32,
+    coin_value: &str,
+    pay_index: u32,
+    branch_id: u32,
+    expiry: u32,
+) -> Result<String, JsError> {
+    let coin = Coin { chain: coin_chain, index: coin_index, txid: coin_txid, output: coin_output, value: coin_value };
+    payment_pczt(public_key, chain_code, &coin, pay_index, branch_id, expiry).map_err(|error| JsError::new(&error))
+}
+
+/// A coin of an account: its path, its outpoint and its value as text.
+struct Coin<'a> {
+    chain: u32,
+    index: u32,
+    txid: &'a str,
+    output: u32,
+    value: &'a str,
+}
+
+fn payment_pczt(public_key: &str, chain_code: &str, coin: &Coin, pay_index: u32, branch_id: u32, expiry: u32) -> Result<String, String> {
+    let (account, chain_code) = account_key(public_key, chain_code)?;
+    if coin.chain > 1 {
+        return Err("The chain of the coin must be 0 or 1.".into());
+    }
+    let value = coin.value.parse::<u64>().ok().filter(|_| coin.value.bytes().all(|b| b.is_ascii_digit())).ok_or("The value of the coin is not a number of zatoshis.")?;
+    let change = value
+        .checked_sub(PAYMENT + PAYMENT_FEE)
+        .filter(|change| *change >= SMALLEST_CHANGE)
+        .ok_or_else(|| format!("The coin has {value} zatoshis. The demo needs a coin of {} zatoshis or more.", PAYMENT + PAYMENT_FEE + SMALLEST_CHANGE))?;
+    // The display form of a txid has its bytes in reverse order.
+    let mut txid: [u8; 32] = hex::decode(coin.txid).ok().and_then(|bytes| bytes.try_into().ok()).ok_or("The txid of the coin is not the hex of 32 bytes.")?;
+    txid.reverse();
+
+    // The sample PCZT gives the layout: one P2PKH input, a payment and a change output, and no
+    // shielded data. The function puts the coin, the keys and the amounts in that layout.
+    let sample = hex::decode(SAMPLE_PCZT).expect("the sample is hex");
+    let ((mut global, mut bundle), rest) =
+        postcard::take_from_bytes::<(mirror::Global, mirror::Bundle)>(&sample[8..]).expect("the sample has the layout of the copy");
+    global.consensus_branch_id = branch_id;
+    global.expiry_height = expiry;
+    let derivation = |chain: u32, index: u32| mirror::Derivation {
+        // The device does not give the ZIP 32 fingerprint of its seed.
+        seed_fingerprint: [0; 32],
+        derivation_path: vec![44 | HARDENED, 1 | HARDENED, HARDENED, chain, index],
+    };
+
+    let coin_key = key_of_account(&account, &chain_code, coin.chain, coin.index)?;
+    let input = &mut bundle.inputs[0];
+    input.prevout_txid = txid;
+    input.prevout_index = coin.output;
+    input.value = value;
+    input.script_pubkey = sighash::p2pkh_script(&hash160(&coin_key));
+    input.bip32_derivation = BTreeMap::from([(coin_key, derivation(coin.chain, coin.index))]);
+    input.hash160_preimages = BTreeMap::from([(hash160(&coin_key), coin_key.to_vec())]);
+
+    let pay_key = key_of_account(&account, &chain_code, 0, pay_index)?;
+    bundle.outputs[0].value = PAYMENT;
+    bundle.outputs[0].script_pubkey = sighash::p2pkh_script(&hash160(&pay_key));
+    let change_key = key_of_account(&account, &chain_code, 1, 0)?;
+    bundle.outputs[1].value = change;
+    bundle.outputs[1].script_pubkey = sighash::p2pkh_script(&hash160(&change_key));
+    bundle.outputs[1].bip32_derivation = BTreeMap::from([(change_key, derivation(1, 0))]);
+
+    let mut bytes = sample[..8].to_vec();
+    bytes.extend(postcard::to_allocvec(&(global, bundle)).map_err(|_| "The demo cannot make the PCZT.".to_string())?);
+    bytes.extend_from_slice(rest);
+    // The request step does each check of a PCZT for a Trezor.
+    request(&bytes)?;
+    Ok(hex::encode(bytes))
 }
 
 /// The public key and the chain code of a child that is not hardened: the function CKDpub of
@@ -992,38 +1117,60 @@ mod tests {
     fn sample_of_the_builder() -> pczt::Pczt {
         let fingerprint = zip32::fingerprint::SeedFingerprint::from_seed(&seed()).unwrap().to_bytes();
         assert_eq!(hex::encode(fingerprint), "dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f07");
-        let coin_key = public_key_at(SAMPLE_COIN);
-        let mut builder = TransparentBuilder::empty();
-        let coin = TxOut::new(Zatoshis::from_u64(100_000).unwrap(), device_address(SAMPLE_COIN).script().into());
-        builder.add_p2pkh_input(PublicKey::from_slice(&coin_key).unwrap(), OutPoint::new(txid(1), 0), coin).unwrap();
-        builder.add_output(&device_address(SAMPLE_PAYEE), Zatoshis::from_u64(60_000).unwrap()).unwrap();
-        builder.add_output(&device_address(SAMPLE_CHANGE), Zatoshis::from_u64(39_000).unwrap()).unwrap();
-        let parts = PcztParts {
-            params: TestNetwork,
-            version: TxVersion::V5,
-            consensus_branch_id: BUILDER_BRANCH,
-            lock_time: 0,
-            expiry_height: SAMPLE_EXPIRY.into(),
-            transparent: builder.build_for_pczt(),
-            sapling: None,
-            orchard: None,
-            ironwood: None,
-        };
-        let updated = Updater::new(Creator::build_from_parts(parts).unwrap())
-            .update_transparent_with(|mut updater| {
-                updater.update_input_with(0, |mut input| {
-                    input.set_bip32_derivation(coin_key, Bip32Derivation::parse(fingerprint, path(1, 0, 0, 0)).unwrap());
-                    input.set_hash160_preimage(coin_key.to_vec());
-                    Ok(())
-                })?;
-                updater.update_output_with(1, |mut output| {
-                    output.set_bip32_derivation(public_key_at(SAMPLE_CHANGE), Bip32Derivation::parse(fingerprint, path(1, 0, 1, 0)).unwrap());
-                    Ok(())
+        let built = Built { fingerprint, coin: (0, 0), outpoint: (txid(1), 0), value: 100_000, payee: SAMPLE_PAYEE, payment: 60_000, change: 39_000, expiry: SAMPLE_EXPIRY };
+        built.pczt()
+    }
+
+    /// The values of a PCZT with the layout of the sample: one coin at m/44'/1'/0'/chain/index,
+    /// a payment to the address at the path `payee`, and a change output at m/44'/1'/0'/1/0.
+    struct Built {
+        fingerprint: [u8; 32],
+        coin: (u32, u32),
+        outpoint: ([u8; 32], u32),
+        value: u64,
+        payee: &'static str,
+        payment: u64,
+        change: u64,
+        expiry: u32,
+    }
+
+    impl Built {
+        /// The PCZT from the builder and the Updater, with the branch of the builder.
+        fn pczt(&self) -> pczt::Pczt {
+            let coin_path = format!("m/44'/1'/0'/{}/{}", self.coin.0, self.coin.1);
+            let coin_key = public_key_at(&coin_path);
+            let mut builder = TransparentBuilder::empty();
+            let coin = TxOut::new(Zatoshis::from_u64(self.value).unwrap(), device_address(&coin_path).script().into());
+            builder.add_p2pkh_input(PublicKey::from_slice(&coin_key).unwrap(), OutPoint::new(self.outpoint.0, self.outpoint.1), coin).unwrap();
+            builder.add_output(&device_address(self.payee), Zatoshis::from_u64(self.payment).unwrap()).unwrap();
+            builder.add_output(&device_address(SAMPLE_CHANGE), Zatoshis::from_u64(self.change).unwrap()).unwrap();
+            let parts = PcztParts {
+                params: TestNetwork,
+                version: TxVersion::V5,
+                consensus_branch_id: BUILDER_BRANCH,
+                lock_time: 0,
+                expiry_height: self.expiry.into(),
+                transparent: builder.build_for_pczt(),
+                sapling: None,
+                orchard: None,
+                ironwood: None,
+            };
+            let updated = Updater::new(Creator::build_from_parts(parts).unwrap())
+                .update_transparent_with(|mut updater| {
+                    updater.update_input_with(0, |mut input| {
+                        input.set_bip32_derivation(coin_key, Bip32Derivation::parse(self.fingerprint, path(1, 0, self.coin.0, self.coin.1)).unwrap());
+                        input.set_hash160_preimage(coin_key.to_vec());
+                        Ok(())
+                    })?;
+                    updater.update_output_with(1, |mut output| {
+                        output.set_bip32_derivation(public_key_at(SAMPLE_CHANGE), Bip32Derivation::parse(self.fingerprint, path(1, 0, 1, 0)).unwrap());
+                        Ok(())
+                    })
                 })
-            })
-            .unwrap()
-            .finish();
-        io_finalize(updated, 1)
+                .unwrap()
+                .finish();
+            io_finalize(updated, 1)
+        }
     }
 
     /// The PCZT after the IO Finalizer. The Signer and the Transaction Extractor of the pczt
@@ -1047,7 +1194,7 @@ mod tests {
 
     /// The public key and the chain code of an account of the simulated device, as hex.
     fn account_of_the_device(account: u32) -> (String, String) {
-        let (key, chain_code) = crate::trezor_sim::tests::account_public_key(account);
+        let (key, chain_code) = crate::trezor_sim::account_public_key(account);
         (hex::encode(key), hex::encode(chain_code))
     }
 
@@ -1072,6 +1219,81 @@ mod tests {
         assert_eq!(keys, [public_key_at("m/44'/1'/7'/0/0")]);
         assert_eq!(hex::encode(&tx.outputs[1].script), format!("76a914{}88ac", hex::encode(hash160(&public_key_at("m/44'/1'/7'/1/0")))));
         assert_eq!(tx.outputs[0].script, hex::decode(SAMPLE_PCZT).map(|b| transaction(&b).unwrap().0.outputs[0].script.clone()).unwrap());
+    }
+
+    /// A coin for the tests of the Testnet PCZT: 1 TAZ at m/44'/1'/0'/0/3, output 2 of a txid.
+    const COIN_TXID: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    fn test_coin(value: &str) -> Coin<'_> {
+        Coin { chain: 0, index: 3, txid: COIN_TXID, output: 2, value }
+    }
+
+    /// The Testnet PCZT of the demo is the PCZT that the builder and the Updater of the pczt
+    /// crate make for the same coin, keys and amounts. The Signer accepts the signature of the
+    /// simulated device for it.
+    #[test]
+    fn the_testnet_pczt_is_the_pczt_of_the_builder() {
+        let (key, chain_code) = account_of_the_device(0);
+        let branch = u32::from(BUILDER_BRANCH);
+        let ours = payment_pczt(&key, &chain_code, &test_coin("100000000"), 4, branch, 4_750_000).unwrap();
+        let mut txid: [u8; 32] = hex::decode(COIN_TXID).unwrap().try_into().unwrap();
+        txid.reverse();
+        let built = Built { fingerprint: [0; 32], coin: (0, 3), outpoint: (txid, 2), value: 100_000_000, payee: "m/44'/1'/0'/0/4", payment: PAYMENT, change: 100_000_000 - PAYMENT - PAYMENT_FEE, expiry: 4_750_000 };
+        assert_eq!(ours, hex::encode(built.pczt().serialize().unwrap()));
+
+        let bytes = hex::decode(&ours).unwrap();
+        let request = request(&bytes).unwrap();
+        assert_eq!(request.fee, PAYMENT_FEE.to_string());
+        assert_eq!(request.input_paths, ["m/44'/1'/0'/0/3"]);
+        assert_eq!(request.input_coins, [format!("{COIN_TXID}:2")]);
+        assert_eq!(request.output_kinds, ["payment", "change"]);
+        assert_eq!(request.output_targets[0], testnet_address(&public_key_at("m/44'/1'/0'/0/4")));
+        assert_eq!(request.output_amounts, ["100000", "99890000"]);
+        let (signatures, device_tx) = sign_request(&request.params).unwrap();
+        let finished = finish(&bytes, &signatures).unwrap();
+        assert_eq!(finished.tx, device_tx);
+        let mut signer = Signer::new(pczt::Pczt::parse(&bytes).unwrap()).unwrap();
+        signer.append_transparent_signature(0, secp_signature(&signatures[0])).unwrap();
+        assert_eq!(extract(signer.finish()), finished.tx);
+    }
+
+    /// The Testnet PCZT has the branch ID and the expiry height of the call, also for NU8.
+    #[test]
+    fn the_testnet_pczt_has_the_branch_and_the_expiry_of_the_call() {
+        let (key, chain_code) = account_of_the_device(0);
+        let mut coin = test_coin("130000");
+        coin.chain = 1;
+        let bytes = hex::decode(payment_pczt(&key, &chain_code, &coin, 0, SAMPLE_BRANCH, 4_750_123).unwrap()).unwrap();
+        let request = request(&bytes).unwrap();
+        assert!(request.params.contains(&format!("\"branchId\": {SAMPLE_BRANCH}")));
+        assert!(request.params.contains("\"expiry\": 4750123"));
+        assert_eq!(request.input_paths, ["m/44'/1'/0'/1/3"]);
+        assert_eq!(request.output_amounts, ["100000", "20000"]);
+        let (signatures, device_tx) = sign_request(&request.params).unwrap();
+        assert_eq!(finish(&bytes, &signatures).unwrap().tx, device_tx);
+    }
+
+    #[test]
+    fn a_coin_that_the_demo_cannot_use_is_refused() {
+        let (key, chain_code) = account_of_the_device(0);
+        let error = |coin: Coin| payment_pczt(&key, &chain_code, &coin, 1, SAMPLE_BRANCH, 4_750_000).unwrap_err();
+        assert_eq!(error(test_coin("119999")), "The coin has 119999 zatoshis. The demo needs a coin of 120000 zatoshis or more.");
+        assert!(payment_pczt(&key, &chain_code, &test_coin("120000"), 1, SAMPLE_BRANCH, 4_750_000).is_ok());
+        assert_eq!(error(test_coin("1.5")), "The value of the coin is not a number of zatoshis.");
+        assert_eq!(error(test_coin("+130000")), "The value of the coin is not a number of zatoshis.");
+        assert_eq!(error(Coin { txid: "abcd", ..test_coin("130000") }), "The txid of the coin is not the hex of 32 bytes.");
+        assert_eq!(error(Coin { chain: 2, ..test_coin("130000") }), "The chain of the coin must be 0 or 1.");
+    }
+
+    #[test]
+    fn the_addresses_of_an_account() {
+        let (key, chain_code) = account_of_the_device(0);
+        let addresses = account_addresses(&key, &chain_code, 3).unwrap();
+        let expected: Vec<String> = ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2"].iter().map(|tail| testnet_address(&public_key_at(&format!("m/44'/1'/0'/{tail}")))).collect();
+        assert_eq!(addresses, expected);
+        // The address of the firmware test for the key at m/44'/1'/0'/0/0.
+        assert_eq!(addresses[0], "tmQoJ3PTXgQLaRRZZYT6xk8XtjRbr2kCqwu");
+        let account = crate::trezor_sim::trezor_sim_account();
+        assert_eq!((account.public_key, account.chain_code), (key, chain_code));
     }
 
     #[test]
