@@ -105,6 +105,11 @@
             for the coins of the device. The server sees your IP address and the first addresses of the device.
           </p>
           <p>
+            A device with no coin needs Testnet funds first. "Drip TAZ from faucet" opens the
+            <a href="https://faucet.testnet.valargroup.dev">Testnet faucet of Valar</a>, a different site. Write the address of the device
+            there. The faucet pays 0.125 TAZ to an address one time in 24 hours.
+          </p>
+          <p>
             The app makes a PCZT that spends one coin of the device. It pays 100000 zatoshis to the next address of
             the same device, with a fee of 10000 zatoshis. The change goes to a change address of the same device.
             Thus, the funds stay with the device, less the fee.
@@ -160,6 +165,7 @@
             <dl class="values" id="live-values"></dl>
             <div class="actions">
               <button type="button" id="coins-button" class="secondary" disabled>Find the coins of the device</button>
+              <a id="faucet-link" href="https://faucet.testnet.valargroup.dev" target="_blank" rel="noopener">Drip TAZ from faucet</a>
             </div>
             <p class="result" id="coins-result" aria-live="polite"></p>
           </div>

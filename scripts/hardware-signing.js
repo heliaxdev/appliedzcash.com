@@ -348,7 +348,7 @@ try {
       const usable = coins.filter((coin) => coin.value >= SMALLEST_COIN && list.includes(coin.address));
       if (usable.length === 0) {
         const found = coins.length === 0 ? "The server has no coin" : `The server has ${plural(coins.length, "coin", "coins")}, each too small,`;
-        showResult(coinsResult, `${found} for the first addresses of the device. Send ${SMALLEST_COIN} zatoshis or more of Testnet funds to ${list[0]}. Wait for a block. Then press the button again.`);
+        showResult(coinsResult, `${found} for the first addresses of the device. Send ${SMALLEST_COIN} zatoshis or more of Testnet funds to ${list[0]}, for example with "Drip TAZ from faucet". Wait for a block. Then press the button again.`);
         return;
       }
       // The largest coin. The payment goes to the next address of chain 0.

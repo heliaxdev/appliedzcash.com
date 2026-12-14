@@ -278,7 +278,9 @@ test("no coin on Testnet: the page shows the address for the funds", async () =>
   await standInServer(page, "tmNotAnAddressOfTheDevice");
   await useSimulator(page);
   await page.click("#coins-button");
-  await until(page, "#coins-result", `Send 120000 zatoshis or more of Testnet funds to ${FIRST_ADDRESS}`);
+  await until(page, "#coins-result", `Send 120000 zatoshis or more of Testnet funds to ${FIRST_ADDRESS}, for example with "Drip TAZ from faucet"`);
+  assert.equal(await page.getAttribute("#faucet-link", "href"), "https://faucet.testnet.valargroup.dev");
+  assert.equal(await text(page, "#faucet-link"), "Drip TAZ from faucet");
   assert.equal(await page.isDisabled("#send-button"), true);
 });
 

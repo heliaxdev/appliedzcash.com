@@ -961,6 +961,11 @@ main > ol:not(.bytes) > li:not(:last-child)::after {
   transform: translateY(1px);
 }
 
+/* A link beside the buttons of a demo. */
+.demo .actions a {
+  align-self: center;
+}
+
 .demo button.secondary {
   color: var(--accent);
   background: transparent;
