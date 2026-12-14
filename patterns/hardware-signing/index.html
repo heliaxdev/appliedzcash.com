@@ -85,7 +85,10 @@
             The device is a simulation in the browser. Its seed is public: the BIP 39 phrase of 12 times the word
             "all". Do not send funds to its addresses. The screen is simpler than the screen of a real device.
           </p>
-          <p>The demo sends no transaction. The coin of the sample PCZT is not on the chain.</p>
+          <p>
+            The demo sends no transaction. The coin of the sample PCZT is not on the chain. The sample has the
+            consensus branch ID of NU8, which is active on Testnet.
+          </p>
           <p>
             The simulated device signs for Testnet only, and for the keys of its own seed. The request step also
             accepts a Mainnet PCZT, but the device refuses its request. For a PCZT with the keys of a different
@@ -159,7 +162,7 @@
       <section id="hardware-signing-checks">
         <h2 id="checks">Checks</h2>
         <p>
-          A check sends 26 requests to the simulated device and to the emulator of the Trezor firmware. The emulator
+          A check sends 27 requests to the simulated device and to the emulator of the Trezor firmware. The emulator
           is the firmware of a device as a program. The requests go to the emulator through the Python library of
           Trezor, and through Trezor Connect 9.7.4.
         </p>

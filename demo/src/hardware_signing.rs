@@ -269,16 +269,17 @@ pub fn finish_with_trezor_signatures(bytes: &[u8], signatures: Vec<String>) -> R
     finish(bytes, &signatures).map_err(|error| JsError::new(&error))
 }
 
-/// A sample PCZT for the demo page, as hex. It is for Testnet, and its coin is not on the
-/// chain. It spends one coin of the simulated device at m/44'/1'/0'/0/0.
+/// A sample PCZT for the demo page, as hex. It is for Testnet with the consensus branch ID of
+/// NU8, and its coin is not on the chain. It spends one coin of the simulated device at m/44'/1'/0'/0/0.
 #[wasm_bindgen]
 pub fn trezor_sample_pczt() -> String {
     SAMPLE_PCZT.to_string()
 }
 
 /// The sample PCZT: one coin of 100,000 zatoshis, a payment of 60,000, a change output of
-/// 39,000 at m/44'/1'/0'/1/0 and a fee of 1,000. A test makes the same bytes with the builder.
-const SAMPLE_PCZT: &str = "50435a5401000000058ace9cb502b0e6dfa1050100c08db701010000010102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f200000000000a08d061976a914a579388225827d9f2fe9014add644487808c695d88ac00000101030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080000000001a579388225827d9f2fe9014add644487808c695d21030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0000002e0d4031976a914833af1a25e63456bf032ba032cc2788122f44d5288ac00000000d8b0021976a9143d3cca567e00a04819742b21a696a67da796498b88ac000102f015dc890796a0af8f31bfb2dd8cc3404662d2c289ffa45ed27bc4b27512b426dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080100000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000000000000";
+/// 39,000 at m/44'/1'/0'/1/0 and a fee of 1,000. The branch ID is 0x42E13092 (NU8), and the
+/// expiry height is 6,000,000. A test makes the same bytes with the builder.
+const SAMPLE_PCZT: &str = "50435a5401000000058ace9cb50292e18497040100809bee02010000010102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f200000000000a08d061976a914a579388225827d9f2fe9014add644487808c695d88ac00000101030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080000000001a579388225827d9f2fe9014add644487808c695d21030e669acac1f280d1ddf441cd2ba5e97417bf2689e4bbec86df4f831bf9f7ffd0000002e0d4031976a914833af1a25e63456bf032ba032cc2788122f44d5288ac00000000d8b0021976a9143d3cca567e00a04819742b21a696a67da796498b88ac000102f015dc890796a0af8f31bfb2dd8cc3404662d2c289ffa45ed27bc4b27512b426dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f0705ac80808008818080800880808080080100000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000000000000";
 
 /// The sample PCZT for the keys of a different device, as hex. `public_key` and `chain_code`
 /// are the hex of the public key and the chain code of the account m/44'/1'/0' of that device,
@@ -947,8 +948,14 @@ mod tests {
 
     /// The branch ID and the expiry height of the sample PCZT. The firmware of a Trezor has no
     /// list of branch IDs: it signs with the value of the request.
-    const SAMPLE_BRANCH: BranchId = BranchId::Nu6_2;
-    const SAMPLE_EXPIRY: u32 = 3_000_000;
+    /// The consensus branch ID of NU8, which is active on Testnet from height 4,726,000.
+    /// zcash_protocol 0.11.0 has no name for it.
+    const SAMPLE_BRANCH: u32 = 0x42E1_3092;
+    /// The newest branch that zcash_protocol 0.11.0 has a name for. The builder makes the sample
+    /// with this branch, and `sample` puts the NU8 branch ID in its place.
+    const BUILDER_BRANCH: BranchId = BranchId::Nu7;
+    /// A height after the Testnet height of December 2026 (4,743,799).
+    const SAMPLE_EXPIRY: u32 = 6_000_000;
 
     /// The paths of the sample PCZT: the coin, the change output, and the key of the payment
     /// address, which is in a different account.
@@ -960,10 +967,29 @@ mod tests {
         TransparentAddress::PublicKeyHash(hash160(&public_key_at(path)))
     }
 
-    /// The sample PCZT, from the builder and the Updater. Each derivation has the ZIP 32 seed
-    /// fingerprint of the seed of the simulated device. The input has its hash160 preimage, so
-    /// the Signer of the pczt crate can find the key of the coin.
+    /// The sample PCZT: the PCZT of the builder, with the branch ID of NU8.
     fn sample() -> pczt::Pczt {
+        let built = hex::encode(sample_of_the_builder().serialize().unwrap());
+        let (old, new) = (postcard_u32(u32::from(BUILDER_BRANCH)), postcard_u32(SAMPLE_BRANCH));
+        assert_eq!(built.matches(&old).count(), 1);
+        pczt::Pczt::parse(&hex::decode(built.replace(&old, &new)).unwrap()).unwrap()
+    }
+
+    /// The hex of a u32 in the PCZT encoding (postcard): 7 bits in each byte, the low bits first.
+    fn postcard_u32(mut n: u32) -> String {
+        let mut out = Vec::new();
+        while n >= 0x80 {
+            out.push((n & 0x7f) as u8 | 0x80);
+            n >>= 7;
+        }
+        out.push(n as u8);
+        hex::encode(out)
+    }
+
+    /// The sample with the branch of the builder, from the builder and the Updater. Each
+    /// derivation has the ZIP 32 seed fingerprint of the seed of the simulated device. The input
+    /// has its hash160 preimage, so the Signer of the pczt crate can find the key of the coin.
+    fn sample_of_the_builder() -> pczt::Pczt {
         let fingerprint = zip32::fingerprint::SeedFingerprint::from_seed(&seed()).unwrap().to_bytes();
         assert_eq!(hex::encode(fingerprint), "dd2e6c296e71cb0af0599d83f3d9228d3205150932fcbbd827881f5ffd387f07");
         let coin_key = public_key_at(SAMPLE_COIN);
@@ -975,7 +1001,7 @@ mod tests {
         let parts = PcztParts {
             params: TestNetwork,
             version: TxVersion::V5,
-            consensus_branch_id: SAMPLE_BRANCH,
+            consensus_branch_id: BUILDER_BRANCH,
             lock_time: 0,
             expiry_height: SAMPLE_EXPIRY.into(),
             transparent: builder.build_for_pczt(),
@@ -1009,6 +1035,14 @@ mod tests {
 
     fn sample_bytes() -> Vec<u8> {
         hex::decode(SAMPLE_PCZT).unwrap()
+    }
+
+    /// The sample, and the sample with the branch of the builder. The roles of pczt 0.10.0
+    /// refuse the branch ID of NU8, which they do not know. Thus, a test runs each step of the
+    /// demo for the two PCZTs, and it compares with the roles for the second PCZT only. The two
+    /// PCZTs are different in the branch ID only (see `sample`).
+    fn samples() -> [(Vec<u8>, bool); 2] {
+        [(sample_bytes(), false), (sample_of_the_builder().serialize().unwrap(), true)]
     }
 
     /// The public key and the chain code of an account of the simulated device, as hex.
@@ -1053,8 +1087,9 @@ mod tests {
         assert_eq!(hex::encode(sample().serialize().unwrap()), SAMPLE_PCZT);
         assert_eq!(trezor_sample_pczt(), SAMPLE_PCZT);
         // The IO Finalizer uses no random bytes for a transparent PCZT.
-        let again = io_finalize(pczt::Pczt::parse(&sample_bytes()).unwrap(), 2);
-        assert_eq!(hex::encode(again.serialize().unwrap()), SAMPLE_PCZT);
+        let built = sample_of_the_builder().serialize().unwrap();
+        let again = io_finalize(pczt::Pczt::parse(&built).unwrap(), 2);
+        assert_eq!(again.serialize().unwrap(), built);
     }
 
     #[test]
@@ -1068,7 +1103,7 @@ mod tests {
         assert_eq!(request.output_kinds, ["payment", "change"]);
         assert_eq!(request.output_targets, [payee.as_str(), SAMPLE_CHANGE]);
         assert_eq!(request.output_amounts, ["60000", "39000"]);
-        assert!(request.params.contains(&format!("\"branchId\": {}", u32::from(SAMPLE_BRANCH))));
+        assert!(request.params.contains(&format!("\"branchId\": {}", SAMPLE_BRANCH)));
         assert!(request.params.contains(&format!("\"expiry\": {SAMPLE_EXPIRY}")));
         assert_ne!(payee, trezor_sim_changed_address());
     }
@@ -1112,48 +1147,60 @@ mod tests {
     /// pczt crate give the same signature hash and the same transaction.
     #[test]
     fn the_sample_from_the_request_to_the_transaction() {
-        let bytes = sample_bytes();
-        let request = request(&bytes).unwrap();
-        let (signatures, device_tx) = sign_request(&request.params).unwrap();
-        assert_eq!(signatures.len(), 1);
-        let finished = finish(&bytes, &signatures).unwrap();
-        assert_eq!(finished.tx, device_tx);
-        assert_eq!(finished.txid, crate::txid::explorer_txid(&device_tx).unwrap());
-        assert_eq!(finished.txid.len(), 64);
+        let mut hashes = Vec::new();
+        for (bytes, known_branch) in samples() {
+            let request = request(&bytes).unwrap();
+            let (signatures, device_tx) = sign_request(&request.params).unwrap();
+            assert_eq!(signatures.len(), 1);
+            let finished = finish(&bytes, &signatures).unwrap();
+            assert_eq!(finished.tx, device_tx);
+            assert_eq!(finished.txid, crate::txid::explorer_txid(&device_tx).unwrap());
+            assert_eq!(finished.txid.len(), 64);
 
-        let (tx, keys) = transaction(&bytes).unwrap();
-        assert_eq!(keys, [public_key_at(SAMPLE_COIN)]);
-        let mut signer = Signer::new(pczt::Pczt::parse(&bytes).unwrap()).unwrap();
-        let ours = tx.sighash_all(0, &empty_sapling_digest(), &empty_orchard_digest()).unwrap();
-        assert_eq!(signer.transparent_sighash(0).unwrap(), ours);
-        signer.append_transparent_signature(0, secp_signature(&signatures[0])).unwrap();
-        assert_eq!(extract(signer.finish()), finished.tx);
+            let (tx, keys) = transaction(&bytes).unwrap();
+            assert_eq!(keys, [public_key_at(SAMPLE_COIN)]);
+            let ours = tx.sighash_all(0, &empty_sapling_digest(), &empty_orchard_digest()).unwrap();
+            hashes.push(ours);
+            if known_branch {
+                let mut signer = Signer::new(pczt::Pczt::parse(&bytes).unwrap()).unwrap();
+                assert_eq!(signer.transparent_sighash(0).unwrap(), ours);
+                signer.append_transparent_signature(0, secp_signature(&signatures[0])).unwrap();
+                assert_eq!(extract(signer.finish()), finished.tx);
+            }
+        }
+        // The branch ID is a part of the signature hash.
+        assert_ne!(hashes[0], hashes[1]);
     }
 
     /// The payment address of the request changes on the way to the device. The device signs
     /// the changed payment. The app refuses the signature.
     #[test]
     fn a_changed_request_gives_a_signature_that_the_app_refuses() {
-        let bytes = sample_bytes();
-        let request = request(&bytes).unwrap();
-        let changed = request.params.replace(&request.output_targets[0], &trezor_sim_changed_address());
-        assert_ne!(changed, request.params);
-        let (signatures, device_tx) = sign_request(&changed).unwrap();
-        let wrong = "The signature of input 0 is incorrect. The device signed a different transaction.";
-        assert_eq!(finish(&bytes, &signatures).err().unwrap(), wrong);
-        // The Signer of the pczt crate refuses the same signature.
-        let mut signer = Signer::new(pczt::Pczt::parse(&bytes).unwrap()).unwrap();
-        assert!(signer.append_transparent_signature(0, secp_signature(&signatures[0])).is_err());
-        // The transaction of the device pays the changed address, so it is a different transaction.
-        let good = finish(&bytes, &sign_request(&request.params).unwrap().0).unwrap();
-        assert_ne!(device_tx, good.tx);
+        for (bytes, known_branch) in samples() {
+            let request = request(&bytes).unwrap();
+            let changed = request.params.replace(&request.output_targets[0], &trezor_sim_changed_address());
+            assert_ne!(changed, request.params);
+            let (signatures, device_tx) = sign_request(&changed).unwrap();
+            let wrong = "The signature of input 0 is incorrect. The device signed a different transaction.";
+            assert_eq!(finish(&bytes, &signatures).err().unwrap(), wrong);
+            // The Signer of the pczt crate refuses the same signature.
+            if known_branch {
+                let mut signer = Signer::new(pczt::Pczt::parse(&bytes).unwrap()).unwrap();
+                assert!(signer.append_transparent_signature(0, secp_signature(&signatures[0])).is_err());
+            }
+            // The transaction of the device pays the changed address, so it is a different transaction.
+            let good = finish(&bytes, &sign_request(&request.params).unwrap().0).unwrap();
+            assert_ne!(device_tx, good.tx);
 
-        // Each other change of the request has the same result.
-        for (from, to) in [("\"60000\"", "\"60001\""), ("\"39000\"", "\"38999\""), ("\"100000\"", "\"100001\""), ("\"expiry\": 3000000", "\"expiry\": 3000001"), ("\"locktime\": 0", "\"locktime\": 1"), ("m/44'/1'/0'/1/0", "m/44'/1'/0'/1/1"), ("m/44'/1'/0'/0/0", "m/44'/1'/0'/0/2"), ("\"prev_index\": 0", "\"prev_index\": 1"), ("\"script_type\": \"SPENDADDRESS\"", "\"sequence\": 0, \"script_type\": \"SPENDADDRESS\"")] {
-            let changed = request.params.replace(from, to);
-            assert_ne!(changed, request.params, "{from}");
-            let (signatures, _) = sign_request(&changed).unwrap();
-            assert_eq!(finish(&bytes, &signatures).err().unwrap(), wrong, "{from}");
+            // Each other change of the request has the same result.
+            let branch = format!("\"branchId\": {}", if known_branch { u32::from(BUILDER_BRANCH) } else { SAMPLE_BRANCH });
+            let other_branch = format!("\"branchId\": {}", u32::from(BranchId::Nu6_2));
+            for (from, to) in [("\"60000\"", "\"60001\""), ("\"39000\"", "\"38999\""), ("\"100000\"", "\"100001\""), ("\"expiry\": 6000000", "\"expiry\": 6000001"), ("\"locktime\": 0", "\"locktime\": 1"), ("m/44'/1'/0'/1/0", "m/44'/1'/0'/1/1"), ("m/44'/1'/0'/0/0", "m/44'/1'/0'/0/2"), ("\"prev_index\": 0", "\"prev_index\": 1"), ("\"script_type\": \"SPENDADDRESS\"", "\"sequence\": 0, \"script_type\": \"SPENDADDRESS\""), (branch.as_str(), other_branch.as_str())] {
+                let changed = request.params.replace(from, to);
+                assert_ne!(changed, request.params, "{from}");
+                let (signatures, _) = sign_request(&changed).unwrap();
+                assert_eq!(finish(&bytes, &signatures).err().unwrap(), wrong, "{from}");
+            }
         }
     }
 

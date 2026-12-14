@@ -2,13 +2,13 @@
 
 The hardware signing demo has a path for a real Trezor. No person tested that path with a device. This file lists each assumption of the demo about Trezor, and the check for it. A row with no check is not proven.
 
-Last update: 11 December 2026. Firmware 2.13.1. Trezor Connect 9.7.4, the version that `connect.trezor.io/9/` serves.
+Last update: 14 December 2026. Firmware 2.13.1. Trezor Connect 9.7.4, the version that `connect.trezor.io/9/` serves.
 
 ## The checks
 
 | Name | What it is | Command |
 |---|---|---|
-| Emulator check | 26 requests to the emulator of the firmware, through the Python library of Trezor and through Trezor Connect for Node.js. It compares each byte with the simulated device | `tools/trezor-emulator/run.sh` |
+| Emulator check | 27 requests to the emulator of the firmware, through the Python library of Trezor and through Trezor Connect for Node.js. It compares each byte with the simulated device | `tools/trezor-emulator/run.sh` |
 | Page test | The page in a browser, with a stand-in for Trezor Connect that signs as the firmware does | `tools/trezor-emulator/page.mjs` |
 | Rust tests | The tests of the demo crate | `cargo test --locked` in `demo/` |
 | Source | The code of `@trezor/connect` 9.7.4 from npm, read on 11 December 2026 | — |
@@ -18,7 +18,7 @@ Last update: 11 December 2026. Firmware 2.13.1. Trezor Connect 9.7.4, the versio
 | # | Assumption | Check | Status |
 |---|---|---|---|
 | F1 | The device signs the signature hash of ZIP 244 with SIGHASH_ALL. The signature is deterministic (RFC 6979), has a low S, and is DER with no sighash byte | Emulator check: the same bytes for each request that the two sign | Holds |
-| F2 | The device accepts each branch ID in the request | Emulator check: "branch ID of NU5", "unknown branch ID" | Holds |
+| F2 | The device accepts each branch ID in the request. The sample has the branch ID of NU8 (`0x42E13092`), which is active on Testnet from height 4726000 | Emulator check: the sample, "branch ID of NU5", "branch ID of NU7", "unknown branch ID" | Holds |
 | F3 | The device asks for no previous transaction for a version 5 transaction | Emulator check: the coin of each request is not on the chain | Holds |
 | F4 | The device hides an output to its own account on chain 0 or 1, with an amount above zero. It shows each other output as a payment | Emulator check: the screens of 8 requests about change | Holds |
 | F5 | The device refuses a path with an index above 1000000, or with a chain other than 0 or 1 | Emulator check: 4 requests | Holds |
@@ -67,6 +67,10 @@ Version 10 is different in ways that matter for this site:
 - The server of the page must send headers that allow `suite.trezor.io`.
 
 Thus, a move to version 10 is a new design of the real device path, not a change of one address. No check in this folder uses version 10.
+
+## NU8
+
+Testnet is on NU8 from height 4726000. A version 5 transaction is valid in NU8 (`zcash_primitives` 0.32.0-pre.1, `TxVersion::valid_in_branch`). The demo crate uses `zcash_protocol` 0.11.0, which has no name for NU8. The code of the page needs none: it reads the branch ID of the PCZT as a number. The tests compare with the roles of the pczt crate for the branch of NU7, which those roles know.
 
 ## Known differences of the simulated device
 

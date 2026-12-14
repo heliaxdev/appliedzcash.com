@@ -24,7 +24,9 @@ const cases = [
   ["two inputs", (p) => { p.inputs.push(SECOND_COIN); p.outputs[0].amount = "110000"; }],
   ["large fee", (p) => { p.outputs[1].amount = "1000"; }],
   ["expiry 0", (p) => { p.expiry = 0; }],
+  // The sample has the branch ID of NU8 (0x42e13092), the branch of Testnet from height 4,726,000.
   ["branch ID of NU5", (p) => { p.branchId = 0xc2d6d0b4; }],
+  ["branch ID of NU7", (p) => { p.branchId = 0x77190ad9; }],
   ["unknown branch ID", (p) => { p.branchId = 0x12345678; }],
   ["lock time, default sequence", (p) => { p.locktime = 500000; }],
   ["lock time as a height", (p) => { p.locktime = 500000; p.inputs[0].sequence = NO_MAXIMUM_SEQUENCE; }],
