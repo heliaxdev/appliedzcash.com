@@ -2,7 +2,7 @@
 // Run: node --test "tools/*.test.mjs"
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockRange, blocks, call, fields, frame, latestBlock, transaction, txFilter } from "../scripts/testnet.js";
+import { addressUtxos, addressUtxosArg, blockRange, blocks, call, fields, frame, latestBlock, repeated, sendTransaction, serverInfo, transaction, txFilter } from "../scripts/testnet.js";
 
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const URL = "https://example.test";
@@ -116,6 +116,52 @@ test("latestBlock: an answer with no height is an error", async () => {
 });
 
 // A trailer frame: flag 0x80, then the text "grpc-status: N".
+const ascii = (text) => [...new TextEncoder().encode(text)];
+
+test("GetLightdInfo: the branch ID is hex text in field 6, the height is field 7", async () => {
+  // consensusBranchId "42e13092" and blockHeight 4,743,799 (the varint f7 c4 a1 02).
+  const info = Uint8Array.of(0x32, 8, ...ascii("42e13092"), 0x38, 0xf7, 0xc4, 0xa1, 0x02);
+  assert.deepEqual(await serverInfo(URL, async () => answer([frame(info), trailer("0")])), { branchId: 0x42e13092, height: 4743799 });
+  await assert.rejects(serverInfo(URL, async () => answer([frame(Uint8Array.of(0x38, 5)), trailer("0")])), /no branch ID/);
+});
+
+test("GetAddressUtxos: each address is field 1 of the request, each coin is field 1 of the answer", async () => {
+  assert.equal(hex(addressUtxosArg(["ab", "c"])), "0a026162" + "0a0163");
+  const txid = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+  // One coin: txid, index 2, valueZat 130000 (the varint d0 f7 07), height 300, address "tmA".
+  const coin = [0x0a, 32, ...txid, 0x10, 2, 0x20, 0xd0, 0xf7, 0x07, 0x28, 0xac, 0x02, 0x32, 3, ...ascii("tmA")];
+  const list = Uint8Array.from([0x0a, coin.length, ...coin, 0x0a, coin.length, ...coin]);
+  let sent;
+  const coins = await addressUtxos(["tmA"], URL, async (url, init) => {
+    sent = { url, body: init.body };
+    return answer([frame(list), trailer("0")]);
+  });
+  assert.equal(sent.url, `${URL}/cash.z.wallet.sdk.rpc.CompactTxStreamer/GetAddressUtxos`);
+  assert.equal(hex(sent.body), "0000000005" + "0a03746d41");
+  assert.equal(coins.length, 2);
+  assert.deepEqual(coins[0], { address: "tmA", txid, index: 2, value: 130000n, height: 300 });
+  // An address with no coins: an empty list.
+  assert.deepEqual(await addressUtxos(["tmA"], URL, async () => answer([frame(new Uint8Array(0)), trailer("0")])), []);
+});
+
+test("repeated gives each value of one field", () => {
+  const values = repeated(Uint8Array.of(0x0a, 1, 7, 0x10, 5, 0x12, 1, 9, 0x0a, 2, 8, 8), 1);
+  assert.deepEqual(values.map((value) => [...value]), [[7], [8, 8]]);
+});
+
+test("SendTransaction sends the bytes in field 1, and a code other than 0 is an error", async () => {
+  let body;
+  const ok = await sendTransaction(Uint8Array.of(5, 0, 0, 0x80), URL, async (_url, init) => {
+    body = init.body;
+    return answer([frame(Uint8Array.of(0x12, 4, ...ascii("txid"))), trailer("0")]);
+  });
+  assert.equal(hex(body), "0000000006" + "0a0405000080");
+  assert.equal(ok, "txid");
+  // errorCode -26 as an int32 varint (ten bytes), and a message.
+  const refused = Uint8Array.of(0x08, 0xe6, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x12, 3, ...ascii("bad"));
+  await assert.rejects(sendTransaction(Uint8Array.of(1), URL, async () => answer([frame(refused), trailer("0")])), /refused the transaction \(-26\)\. bad/);
+});
+
 function trailer(status) {
   const out = frame(new TextEncoder().encode(`grpc-status: ${status}\r\n`));
   out[0] = 0x80;

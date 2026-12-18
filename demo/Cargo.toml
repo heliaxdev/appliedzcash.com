@@ -14,15 +14,24 @@ base64 = "0.22"
 blake2b_simd = "1"
 f4jumble = "0.1"
 frost-core = { version = "=3.0.0", features = ["internals"] }
+ecdsa = { version = "0.16", default-features = false, features = ["der"] }
 frost-rerandomized = "=3.0.0"
 hex = "0.4.3"
+hmac = "0.12"
+k256 = { version = "0.13", default-features = false, features = ["alloc", "ecdsa"] }
 orchard = { version = "=0.16.0", default-features = false, features = ["std"] }
 pasta_curves = { version = "0.6", default-features = false }
 pczt = { version = "=0.10.0", default-features = false }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rand_chacha = "0.3"
 rand_core = "0.6"
 reddsa = { version = "=0.5.2", features = ["frost"] }
+ripemd = { version = "0.1", default-features = false }
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+serde_with = { version = "3", default-features = false, features = ["alloc", "macros"] }
+sha2 = { version = "0.10", default-features = false }
 wasm-bindgen = "0.2"
 zcash_address = "0.14"
 zcash_note_encryption = "0.5.1"
@@ -33,9 +42,12 @@ zip321 = "0.10"
 [dev-dependencies]
 bech32 = "0.11"
 incrementalmerkletree = "0.9"
-pczt = { version = "=0.10.0", default-features = false, features = ["io-finalizer", "orchard", "signer", "zcp-builder"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+pczt = { version = "=0.10.0", default-features = false, features = ["io-finalizer", "orchard", "signer", "spend-finalizer", "transparent", "tx-extractor", "zcp-builder"] }
 rand_core_010 = { package = "rand_core", version = "0.10", default-features = false }
+secp256k1 = "0.33"
 zcash_primitives = { version = "0.31", default-features = false }
+zcash_transparent = { version = "0.11", default-features = false, features = ["transparent-inputs"] }
 
 [features]
 # Builds the Orchard proving key and makes the proof of the Prover stage of the example PCZTs.
